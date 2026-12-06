@@ -65,7 +65,7 @@ jobs:
   # ---------------------------------------------------------------------------
   build-and-push:
     needs: test-and-eval-gate
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.GCP_PROJECT_ID != ''
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'dev' }}
     steps:

@@ -72,11 +72,12 @@ resource "google_container_node_pool" "cpu_inference" {
   }
 
   node_config {
-    machine_type = "e2-standard-4"
-    disk_size_gb = 50
-    spot         = true
+    machine_type    = "e2-standard-4"
+    disk_size_gb    = 50
+    spot            = true
     service_account = google_service_account.gke_inference.email
     oauth_scopes    = ["https://www.googleapis.com/auth/cloud-platform"]
+
     labels = {
       workload = "open-weight-cpu"
     }
@@ -116,6 +117,7 @@ resource "google_container_node_pool" "l4_gpu_inference" {
 
     service_account = google_service_account.gke_inference.email
     oauth_scopes    = ["https://www.googleapis.com/auth/cloud-platform"]
+
     labels = {
       workload = "vllm-gpu"
     }

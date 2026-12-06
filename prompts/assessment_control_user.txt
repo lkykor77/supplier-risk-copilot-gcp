@@ -1,0 +1,28 @@
+Evaluate the following supplier security control using ONLY the evidence excerpts below.
+
+CONTROL:
+- control_id: {{control_id}}
+- title: {{title}}
+- frameworks: ISO 27001={{iso_27001}} | NIST CSF={{nist_csf}} | GDPR={{gdpr_article}}
+- requirement: {{requirement}}
+
+<supplier_evidence>
+{{evidence_blocks}}
+</supplier_evidence>
+
+Return ONLY a single JSON object with these exact keys:
+{
+  "control_id": "{{control_id}}",
+  "verdict": "met | partially_met | not_met | insufficient_evidence",
+  "rationale": "Concise 1-3 sentence justification grounded strictly in the evidence above.",
+  "risk_score": 0,
+  "citations": [
+    {
+      "document": "exact filename from evidence block",
+      "page": 1,
+      "quote": "verbatim excerpt from that exact page"
+    }
+  ],
+  "confidence": 0.0,
+  "suggested_follow_ups": ["Specific question for the supplier if any gap or uncertainty exists"]
+}

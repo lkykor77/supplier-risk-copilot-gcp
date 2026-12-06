@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vendor Security Portal — Supplier Risk AI Copilot</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <strong>Supplier Risk Copilot</strong>
+      <span class="tag">Vendor Portal · EU (Warsaw)</span>
+    </div>
+    <div id="user-badge" class="user-badge hidden">
+      <span id="vendor-name"></span>
+      <button id="sign-out-btn" class="btn-ghost">Sign out</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Sign-in Card -->
+    <section id="auth-view" class="card auth-card">
+      <h1>Invite-Only Vendor Sign In</h1>
+      <p class="muted">
+        Sign in with your Identity Platform token to access your isolated tenant workspace.
+        All uploads are encrypted in <code>europe-central2</code> and strictly scoped to your organization.
+      </p>
+      <label for="token-input">Bearer Token (Demo: <code>demo-nordiccloud-token</code> or <code>demo-balticpay-token</code>)</label>
+      <input id="token-input" type="text" value="demo-nordiccloud-token" autocomplete="off" />
+      <button id="sign-in-btn" class="btn-primary">Sign In to Workspace</button>
+      <p id="auth-error" class="error hidden"></p>
+    </section>
+
+    <!-- Authenticated Workspace -->
+    <section id="workspace-view" class="hidden">
+      <div class="grid">
+        <!-- Upload Card -->
+        <div class="card">
+          <h2>Submit Security Evidence</h2>
+          <p class="muted">Allowed: <code>.pdf</code> or <code>.json</code> up to 25 MB. Uploaded directly to Cloud Storage via short-lived V4 Signed URLs.</p>
+          <form id="upload-form">
+            <label for="submission-type">Submission Type</label>
+            <select id="submission-type">
+              <option value="annual">Annual Reassessment</option>
+              <option value="incident_update">Security Incident Evidence Update</option>
+            </select>
+
+            <label for="submission-notes">Notes (optional)</label>
+            <input id="submission-notes" type="text" placeholder="e.g., 2026 ISO 27001 + GDPR DPA packet" />
+
+            <label for="file-input">Document (PDF or JSON)</label>
+            <input id="file-input" type="file" accept=".pdf,.json,application/pdf,application/json" required />
+
+            <button type="submit" class="btn-primary">Upload &amp; Scan Document</button>
+          </form>
+          <div id="upload-feedback" class="feedback hidden"></div>
+        </div>
+
+        <!-- Open Follow-Up Questions -->
+        <div class="card">
+          <h2>Open Follow-Up Questions</h2>
+          <p class="muted">Only human-approved follow-up requests from our security review team appear here.</p>
+          <div id="followups-list" class="stack"></div>
+        </div>
+      </div>
+
+      <!-- Submissions & Upload Status -->
+      <div class="card">
+        <h2>Submission &amp; Processing Status</h2>
+        <div id="submissions-list" class="stack"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

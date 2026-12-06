@@ -1,0 +1,286 @@
+# Core Reusable Terraform Module — Supplier Risk AI Copilot (europe-central2)
+# Enforces: EU residency, 8 dedicated least-privilege SAs, scale-to-zero Cloud Run,
+# Cloud SQL Postgres 16 (pgvector + RLS), DLQ + Monitoring Alerts, and AI Kill Switch.
+
+locals {
+  apis = toset([
+    "run.googleapis.com",
+    "workflows.googleapis.com",
+    "eventarc.googleapis.com",
+    "pubsub.googleapis.com",
+    "sqladmin.googleapis.com",
+    "artifactregistry.googleapis.com",
+    "aiplatform.googleapis.com",
+    "documentai.googleapis.com",
+    "dlp.googleapis.com",
+    "secretmanager.googleapis.com",
+    "monitoring.googleapis.com",
+    "logging.googleapis.com",
+  ])
+  ar_prefix = "${var.region}-docker.pkg.dev/${var.project_id}/supplier-risk"
+}
+
+resource "google_project_service" "enabled" {
+  for_each           = local.apis
+  project            = var.project_id
+  service            = each.value
+  disable_on_destroy = false
+}
+
+# ---------------------------------------------------------------------------
+# 1. Artifact Registry (europe-central2) with Cleanup Policy (FinOps)
+# ---------------------------------------------------------------------------
+resource "google_artifact_registry_repository" "containers" {
+  project       = var.project_id
+  location      = var.region
+  repository_id = "supplier-risk"
+  format        = "DOCKER"
+
+  cleanup_policies {
+    id     = "keep-recent-10"
+    action = "KEEP"
+    most_recent_versions {
+      keep_count = 10
+    }
+  }
+  depends_on = [google_project_service.enabled]
+}
+
+# ---------------------------------------------------------------------------
+# 2. Dedicated Least-Privilege Service Accounts (Zero Default Compute SA)
+# ---------------------------------------------------------------------------
+locals {
+  service_accounts = {
+    vendor_portal     = "sa-vendor-portal"
+    admin_console     = "sa-admin-console"
+    admin_agent       = "sa-admin-agent"
+    ingestion_worker  = "sa-ingestion-worker"
+    assessment_worker = "sa-assessment-worker"
+    workflows_orch    = "sa-workflows-orch"
+    eventarc_invoker  = "sa-eventarc-invoker"
+  }
+}
+
+resource "google_service_account" "components" {
+  for_each     = local.service_accounts
+  project      = var.project_id
+  account_id   = each.value
+  display_name = "Supplier Risk ${each.key} (${var.environment})"
+}
+
+# ---------------------------------------------------------------------------
+# 3. Cloud Storage Raw Documents Bucket (europe-central2, Uniform Access, Versioned)
+# ---------------------------------------------------------------------------
+resource "google_storage_bucket" "raw_docs" {
+  project                     = var.project_id
+  name                        = "${var.project_id}-supplier-raw-docs-${var.environment}"
+  location                    = var.region
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+
+  versioning {
+    enabled = true
+  }
+
+  lifecycle_rule {
+    condition {
+      age = 1095 # 3-year retention policy
+    }
+    action {
+      type = "Delete"
+    }
+  }
+}
+
+# Least-privilege bucket IAM
+resource "google_storage_bucket_iam_member" "vendor_portal_creator" {
+  bucket = google_storage_bucket.raw_docs.name
+  role   = "roles/storage.objectCreator"
+  member = "serviceAccount:${google_service_account.components["vendor_portal"].email}"
+}
+
+resource "google_storage_bucket_iam_member" "ingestion_viewer" {
+  bucket = google_storage_bucket.raw_docs.name
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${google_service_account.components["ingestion_worker"].email}"
+}
+
+resource "google_storage_bucket_iam_member" "admin_gdpr_purge" {
+  bucket = google_storage_bucket.raw_docs.name
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${google_service_account.components["admin_console"].email}"
+}
+
+# ---------------------------------------------------------------------------
+# 4. Pub/Sub Dead-Letter Queue (DLQ)
+# ---------------------------------------------------------------------------
+resource "google_pubsub_topic" "ingestion_dlq" {
+  project = var.project_id
+  name    = "supplier-risk-ingestion-dlq"
+  message_storage_policy {
+    allowed_persistence_regions = [var.region]
+  }
+  depends_on = [google_project_service.enabled]
+}
+
+# ---------------------------------------------------------------------------
+# 5. Cloud SQL PostgreSQL 16 (pgvector + RLS, europe-central2)
+# ---------------------------------------------------------------------------
+resource "google_sql_database_instance" "main" {
+  project             = var.project_id
+  name                = "supplier-risk-pg-${var.environment}"
+  region              = var.region
+  database_version    = "POSTGRES_16"
+  deletion_protection = var.environment == "prod"
+
+  settings {
+    tier              = var.db_tier
+    availability_type = var.enable_db_ha ? "REGIONAL" : "ZONAL"
+    disk_autoresize   = true
+    disk_size         = 10
+
+    backup_configuration {
+      enabled                        = true
+      point_in_time_recovery_enabled = var.environment == "prod"
+      location                       = "eu"
+    }
+
+    database_flags {
+      name  = "cloudsql.enable_pgaudit"
+      value = "on"
+    }
+  }
+  depends_on = [google_project_service.enabled]
+}
+
+resource "google_sql_database" "copilot" {
+  project  = var.project_id
+  name     = "supplier_risk"
+  instance = google_sql_database_instance.main.name
+}
+
+# ---------------------------------------------------------------------------
+# 6. Cloud Run Services (Scale-to-Zero, Kill Switch & Canary-Ready)
+# ---------------------------------------------------------------------------
+resource "google_cloud_run_v2_service" "vendor_portal" {
+  project  = var.project_id
+  name     = "vendor-portal"
+  location = var.region
+  ingress  = "INGRESS_TRAFFIC_ALL"
+
+  template {
+    service_account = google_service_account.components["vendor_portal"].email
+    scaling {
+      min_instance_count = 0
+      max_instance_count = var.environment == "prod" ? 10 : 2
+    }
+    containers {
+      image = "${local.ar_prefix}/vendor-portal:${var.image_tag}"
+      env {
+        name  = "RAW_DOCS_BUCKET"
+        value = google_storage_bucket.raw_docs.name
+      }
+      env {
+        name  = "PORTAL_MODE"
+        value = "production"
+      }
+    }
+  }
+  depends_on = [google_project_service.enabled]
+}
+
+resource "google_cloud_run_v2_service" "admin_agent" {
+  project  = var.project_id
+  name     = "admin-agent"
+  location = var.region
+  ingress  = "INGRESS_TRAFFIC_INTERNAL_ONLY"
+
+  template {
+    service_account = google_service_account.components["admin_agent"].email
+    scaling {
+      min_instance_count = 0
+      max_instance_count = var.environment == "prod" ? 5 : 2
+    }
+    containers {
+      image = "${local.ar_prefix}/admin-agent:${var.image_tag}"
+      env {
+        name  = "GOOGLE_GENAI_USE_VERTEXAI"
+        value = "TRUE"
+      }
+      env {
+        name  = "GOOGLE_CLOUD_LOCATION"
+        value = var.vertex_eu_region
+      }
+      env {
+        name  = "AI_ASSESSMENT_KILL_SWITCH"
+        value = tostring(var.ai_assessment_kill_switch)
+      }
+    }
+  }
+  depends_on = [google_project_service.enabled]
+}
+
+# Only admin-console SA can invoke internal admin-agent
+resource "google_cloud_run_v2_service_iam_member" "admin_console_invokes_agent" {
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_service.admin_agent.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.components["admin_console"].email}"
+}
+
+# Cloud Run Job: Assessment Worker (wired with Model Backend + AI Kill Switch)
+resource "google_cloud_run_v2_job" "assessment_worker" {
+  project  = var.project_id
+  name     = "assessment-worker"
+  location = var.region
+
+  template {
+    template {
+      service_account = google_service_account.components["assessment_worker"].email
+      timeout         = "1800s"
+      containers {
+        image = "${local.ar_prefix}/ingestion-worker:${var.image_tag}"
+        env {
+          name  = "MODEL_BACKEND"
+          value = var.model_backend
+        }
+        env {
+          name  = "VERTEX_EU_REGION"
+          value = var.vertex_eu_region
+        }
+        env {
+          name  = "AI_ASSESSMENT_KILL_SWITCH"
+          value = tostring(var.ai_assessment_kill_switch)
+        }
+      }
+    }
+  }
+  depends_on = [google_project_service.enabled]
+}
+
+# ---------------------------------------------------------------------------
+# 7. Cloud Monitoring Alert Policy: DLQ Messages > 0
+# ---------------------------------------------------------------------------
+resource "google_monitoring_alert_policy" "dlq_non_empty" {
+  project      = var.project_id
+  display_name = "Supplier Risk — Ingestion DLQ Non-Empty (${var.environment})"
+  combiner     = "OR"
+
+  conditions {
+    display_name = "Pub/Sub DLQ published messages > 0"
+    condition_threshold {
+      filter          = "resource.type = \"pubsub_topic\" AND resource.labels.topic_id = \"${google_pubsub_topic.ingestion_dlq.name}\" AND metric.type = \"pubsub.googleapis.com/topic/send_message_operation_count\""
+      comparison      = "COMPARISON_GT"
+      threshold_value = 0
+      duration        = "60s"
+      aggregations {
+        alignment_period   = "60s"
+        per_series_aligner = "ALIGN_SUM"
+      }
+    }
+  }
+
+  notification_channels = var.alert_notification_channels
+  depends_on            = [google_project_service.enabled]
+}

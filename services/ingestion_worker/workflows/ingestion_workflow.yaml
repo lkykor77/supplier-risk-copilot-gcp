@@ -1,0 +1,110 @@
+# Cloud Workflows: Event-Driven Ingestion & Assessment Orchestrator
+# Region: europe-central2 | Service Account: sa-workflows-orch
+# Security: Carries GCS URIs and UUIDs ONLY (never raw document text or PII).
+
+main:
+  params: [event]
+  steps:
+    - init:
+        assign:
+          - project_id: ${sys.get_env("GOOGLE_CLOUD_PROJECT_ID")}
+          - region: "europe-central2"
+          - gcs_bucket: ${event.data.bucket}
+          - gcs_object: ${event.data.name}
+          - gcs_generation: ${event.data.generation}
+          - tenant_id: ${event.data.metadata["tenant-id"]}
+          - submission_id: ${event.data.metadata["submission-id"]}
+          - document_id: ${event.data.metadata["document-id"]}
+          - dlq_topic: ${"projects/" + project_id + "/topics/supplier-risk-ingestion-dlq"}
+
+    - run_ingestion_job:
+        try:
+          call: googleapis.run.v2.projects.locations.jobs.run
+          args:
+            name: ${"projects/" + project_id + "/locations/" + region + "/jobs/ingestion-worker"}
+            body:
+              overrides:
+                containerOverrides:
+                  - env:
+                      - name: TENANT_ID
+                        value: ${tenant_id}
+                      - name: SUBMISSION_ID
+                        value: ${submission_id}
+                      - name: DOCUMENT_ID
+                        value: ${document_id}
+                      - name: GCS_URI
+                        value: ${"gs://" + gcs_bucket + "/" + gcs_object}
+                      - name: GCS_GENERATION
+                        value: ${gcs_generation}
+          result: ingest_exec
+        retry:
+          predicate: ${transient_error_predicate}
+          max_retries: 4
+          backoff:
+            initial_delay: 10
+            max_delay: 240
+            multiplier: 3
+        except:
+          as: e
+          steps:
+            - publish_to_dlq:
+                call: googleapis.pubsub.v1.projects.topics.publish
+                args:
+                  topic: ${dlq_topic}
+                  body:
+                    messages:
+                      - data: ${base64.encode(json.encode({"tenant_id": tenant_id, "submission_id": submission_id, "document_id": document_id, "gcs_generation": gcs_generation, "stage": "ingestion", "error_code": default(map.get(e, "code"), 500)}))}
+            - fail_workflow:
+                raise: ${e}
+
+    - run_assessment_job:
+        try:
+          call: googleapis.run.v2.projects.locations.jobs.run
+          args:
+            name: ${"projects/" + project_id + "/locations/" + region + "/jobs/assessment-worker"}
+            body:
+              overrides:
+                containerOverrides:
+                  - env:
+                      - name: TENANT_ID
+                        value: ${tenant_id}
+                      - name: SUBMISSION_ID
+                        value: ${submission_id}
+          result: assess_exec
+        retry:
+          predicate: ${transient_error_predicate}
+          max_retries: 3
+          backoff:
+            initial_delay: 15
+            max_delay: 180
+            multiplier: 2
+        except:
+          as: e
+          steps:
+            - publish_assess_dlq:
+                call: googleapis.pubsub.v1.projects.topics.publish
+                args:
+                  topic: ${dlq_topic}
+                  body:
+                    messages:
+                      - data: ${base64.encode(json.encode({"tenant_id": tenant_id, "submission_id": submission_id, "document_id": document_id, "stage": "assessment", "error_code": default(map.get(e, "code"), 500)}))}
+            - fail_assess:
+                raise: ${e}
+
+    - done:
+        return:
+          status: "PIPELINE_COMPLETED"
+          tenant_id: ${tenant_id}
+          submission_id: ${submission_id}
+
+transient_error_predicate:
+  params: [e]
+  steps:
+    - check_retryable:
+        switch:
+          - condition: ${"HttpError" in e.tags and (e.code == 429 or e.code == 500 or e.code == 502 or e.code == 503 or e.code == 504)}
+            return: true
+          - condition: ${"ConnectionError" in e.tags or "TimeoutError" in e.tags}
+            return: true
+    - default_no_retry:
+        return: false

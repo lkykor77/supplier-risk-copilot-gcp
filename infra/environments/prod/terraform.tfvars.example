@@ -1,0 +1,4 @@
+prod_project_id           = "supplier-risk-copilot-prod"
+image_tag                 = "sha-replace-me"
+ai_assessment_kill_switch = false
+enable_gpu_node_pool      = false

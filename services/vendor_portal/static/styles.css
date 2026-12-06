@@ -1,0 +1,55 @@
+:root {
+  --bg: #0f172a;
+  --surface: #1e293b;
+  --border: #334155;
+  --text: #f8fafc;
+  --muted: #94a3b8;
+  --accent: #38bdf8;
+  --ok: #22c55e;
+  --warn: #f59e0b;
+  --danger: #ef4444;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+}
+.topbar {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 14px 24px; background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.brand { display: flex; align-items: center; gap: 10px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.tag { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #0c4a6e; color: #bae6fd; }
+.container { max-width: 1080px; margin: 28px auto; padding: 0 20px; display: grid; gap: 20px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 20px;
+}
+.auth-card { max-width: 520px; margin: 40px auto; }
+h1, h2 { margin-top: 0; }
+label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 6px; }
+input, select {
+  width: 100%; padding: 10px 12px; border-radius: 6px;
+  border: 1px solid var(--border); background: #0b1220; color: var(--text);
+}
+button { cursor: pointer; border-radius: 6px; padding: 10px 14px; font-weight: 600; border: none; }
+.btn-primary { margin-top: 14px; background: var(--accent); color: #082f49; width: 100%; }
+.btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--border); padding: 6px 10px; }
+.muted { color: var(--muted); font-size: 14px; }
+.error { color: var(--danger); font-size: 14px; }
+.feedback { margin-top: 12px; padding: 10px; border-radius: 6px; background: #0b1220; font-size: 13px; }
+.hidden { display: none !important; }
+.stack { display: grid; gap: 10px; }
+.item { padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: #0b1220; }
+.item-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+.badge-ok { background: #14532d; color: #86efac; }
+.badge-warn { background: #78350f; color: #fde68a; }
+.badge-danger { background: #7f1d1d; color: #fecaca; }
+.user-badge { display: flex; align-items: center; gap: 12px; font-size: 14px; }

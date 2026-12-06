@@ -1,0 +1,3 @@
+dev_project_id            = "supplier-risk-copilot-dev"
+image_tag                 = "latest"
+ai_assessment_kill_switch = false

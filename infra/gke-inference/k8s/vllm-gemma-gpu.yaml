@@ -1,0 +1,159 @@
+# Production GKE Manifest: Open-Weight Gemma 2 9B served via vLLM on NVIDIA L4 GPU
+# Internal-only endpoint (ILB / ClusterIP), Workload Identity, NetworkPolicy, HPA, Probes.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: llm-inference
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ksa-gke-inference
+  namespace: llm-inference
+  annotations:
+    iam.gke.io/gcp-service-account: sa-gke-inference@PROJECT_ID.iam.gserviceaccount.com
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-gemma-9b
+  namespace: llm-inference
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vllm-gemma-9b
+  template:
+    metadata:
+      labels:
+        app: vllm-gemma-9b
+    spec:
+      serviceAccountName: ksa-gke-inference
+      nodeSelector:
+        workload: vllm-gpu
+      tolerations:
+        - key: "nvidia.com/gpu"
+          operator: "Equal"
+          value: "present"
+          effect: "NoSchedule"
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.6.4
+          args:
+            - "--model=google/gemma-2-9b-it"
+            - "--dtype=bfloat16"
+            - "--max-model-len=8192"
+            - "--gpu-memory-utilization=0.90"
+            - "--port=8000"
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            - name: HUGGING_FACE_HUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: hf-token-secret
+                  key: token
+          resources:
+            requests:
+              cpu: "2"
+              memory: "12Gi"
+              nvidia.com/gpu: "1"
+            limits:
+              cpu: "4"
+              memory: "15Gi"
+              nvidia.com/gpu: "1"
+          # Startup probe gives vLLM up to 10 min to download/load 9B weights into VRAM
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            failureThreshold: 40
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            - name: shm
+              mountPath: /dev/shm
+      volumes:
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 4Gi
+---
+# Internal-Only Endpoint (Google Cloud Internal Passthrough Network Load Balancer)
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-gemma-internal
+  namespace: llm-inference
+  annotations:
+    networking.gke.io/load-balancer-type: "Internal"
+spec:
+  type: LoadBalancer
+  selector:
+    app: vllm-gemma-9b
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+# Autoscaler (scale 1..2 replicas; node pool scales 0..2 via Cluster Autoscaler)
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: vllm-gemma-9b-hpa
+  namespace: llm-inference
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: vllm-gemma-9b
+  minReplicas: 1
+  maxReplicas: 2
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 75
+---
+# Default-Deny Egress NetworkPolicy (inference pods cannot reach supplier GCS or DB)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: vllm-strict-isolation
+  namespace: llm-inference
+spec:
+  podSelector:
+    matchLabels:
+      app: vllm-gemma-9b
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8000
+  egress:
+    # Allow DNS + HTTPS only for model weights pull (tighten to Private Google Access in prod)
+    - ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 443

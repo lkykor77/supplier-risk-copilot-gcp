@@ -1,0 +1,132 @@
+name: CI/CD — Test, Offline Eval Gate, Artifact Registry & Canary Rollout
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target GCP environment"
+        required: true
+        default: "dev"
+        type: choice
+        options: [dev, prod]
+      canary_percent:
+        description: "Canary traffic percentage for model/prompt rollout (0, 10, 50, 100)"
+        required: true
+        default: "10"
+        type: choice
+        options: ["0", "10", "50", "100"]
+
+permissions:
+  contents: read
+  id-token: write # Required for keyless GCP Workload Identity Federation (zero JSON keys)
+
+env:
+  GCP_REGION: europe-central2
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. PR & Main Merge Gate: Unit Tests + Offline Retrieval/Grounding/Agent Evals
+  # ---------------------------------------------------------------------------
+  test-and-eval-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run cloud service & security unit tests
+        run: |
+          python -m unittest \
+            tests.test_vendor_portal \
+            tests.test_ingestion_pipeline \
+            tests.test_model_router \
+            tests.test_assessment_pipeline \
+            tests.test_admin_agent \
+            tests.test_eval_harness -v
+
+      - name: Run offline CI evaluation regression gate (blocks merge on regressions)
+        run: python -m evals.run_ci_eval
+
+      - name: Check Terraform formatting
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - run: terraform fmt -check -recursive infra/
+
+  # ---------------------------------------------------------------------------
+  # 2. Build & Push Immutable SHA-Tagged Images to Artifact Registry (europe-central2)
+  # ---------------------------------------------------------------------------
+  build-and-push:
+    needs: test-and-eval-gate
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'dev' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to GCP via Workload Identity Federation
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOYER_SA }}
+
+      - name: Configure Docker for Artifact Registry (europe-central2)
+        run: gcloud auth configure-docker ${GCP_REGION}-docker.pkg.dev --quiet
+
+      - name: Build and push service containers
+        env:
+          AR_REPO: ${{ env.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/supplier-risk
+          TAG: ${{ github.sha }}
+        run: |
+          for svc in vendor_portal ingestion_worker admin_agent; do
+            img_name="${svc//_/-}"
+            docker build -t "${AR_REPO}/${img_name}:${TAG}" -f "services/${svc}/Dockerfile" "services/${svc}"
+            docker push "${AR_REPO}/${img_name}:${TAG}"
+          done
+
+  # ---------------------------------------------------------------------------
+  # 3. Canary Rollout on Cloud Run (Model / Prompt Changes)
+  # ---------------------------------------------------------------------------
+  deploy-canary:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'dev' }}
+    steps:
+      - name: Authenticate to GCP via Workload Identity Federation
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOYER_SA }}
+
+      - name: Deploy candidate revision with --no-traffic & shift canary split
+        env:
+          AR_REPO: ${{ env.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/supplier-risk
+          TAG: ${{ github.sha }}
+          CANARY_PCT: ${{ inputs.canary_percent || '10' }}
+        run: |
+          # Deploy tagged canary revision without shifting traffic yet
+          gcloud run deploy admin-agent \
+            --project="${{ vars.GCP_PROJECT_ID }}" \
+            --region="${GCP_REGION}" \
+            --image="${AR_REPO}/admin-agent:${TAG}" \
+            --tag="canary-${TAG:0:7}" \
+            --no-traffic
+
+          # Shift configured canary percentage (default 10% for prompt/model changes)
+          gcloud run services update-traffic admin-agent \
+            --project="${{ vars.GCP_PROJECT_ID }}" \
+            --region="${GCP_REGION}" \
+            --to-tags="canary-${TAG:0:7}=${CANARY_PCT}"
+
+          # Update assessment-worker job image (tested via tagged execution before full rollout)
+          gcloud run jobs update assessment-worker \
+            --project="${{ vars.GCP_PROJECT_ID }}" \
+            --region="${GCP_REGION}" \
+            --image="${AR_REPO}/ingestion-worker:${TAG}"

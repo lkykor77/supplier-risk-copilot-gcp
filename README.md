@@ -18,6 +18,16 @@ The original version ran strictly on one laptop so confidential supplier documen
 | **Generative AI & AI Agents (Google ADK)** | Grounded RAG with fail-closed citation validation, rule-based risk scoring, and a **Google ADK** reviewer agent (5 RBAC tools, read-only database role, human-in-the-loop approval before any write or email) |
 | **GCP & Enterprise Security** | Multi-tenant Cloud Run portals, Cloud SQL PostgreSQL (`pgvector` + **Row-Level Security**), GCS Signed URLs, Cloud Build, Artifact Registry, Terraform (`dev`/`prod`), and 5 Architecture Decision Records (`adr/`) |
 
+### ML Infrastructure Highlights (End-to-End Lifecycle)
+
+| ML Infra Pillar | What Was Engineered & Verified Live |
+| :--- | :--- |
+| **Model Deployment** | Packaged **Google Gemma 3 4B** into a private, IAM-authenticated Cloud Run service in `europe-central2` (scales to zero when idle), behind a single `ModelRouter` that switches via config to **Vertex AI Gemini (EU)** or **GKE GPU (`vLLM`)** with zero app code changes |
+| **Model Evaluation** | Automated CI quality gate blocking merges on drops in search `Recall@3` (50 labeled pairs), exact quote verification, `"insufficient evidence"` abstention, and 20 agent scenarios — paired with an online **Vertex AI Gen AI Evaluation** judge adapter |
+| **Optimization** | Cut modeled cost per assessment by **99.9%** (`$37.27 → ~$0.038`) via hybrid digital/scanned OCR and scale-to-zero serving; tuned LLM memory (`12Gi`, single-slot concurrency) and output token caps (`384` JSON / `640` chat); shrank build uploads **600×** (`120 MiB → < 200 KB`) |
+| **Data Processing** | Idempotent PDF/JSON pipeline with malware screening, selective sensitive-data redaction (hiding secrets/personal emails while preserving `security@` and `dpo@`), page-bounded chunking with section headings, and versioned `pgvector` re-indexing (`Recall@3: 0.12 → 0.94`) |
+| **Production Debugging** | Diagnosed and resolved live cloud failures directly from Cloud Logging: an 82 MiB out-of-memory crash (`503`) on Gemma 3 4B, a 300s upload timeout (`504`) solved via per-control streaming with live `%`/ETA, Cloud Build IAM `403` errors, and a Terraform provider v6 Cloud SQL default bug |
+
 ---
 
 ## Why This Project Matters

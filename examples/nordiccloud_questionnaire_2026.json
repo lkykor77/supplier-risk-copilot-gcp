@@ -1,0 +1,14 @@
+{
+  "supplier": "NordicCloud Sp. z o.o.",
+  "submission_type": "annual",
+  "year": 2026,
+  "controls": {
+    "security_contact": "security@nordiccloud.eu",
+    "dpo_contact": "dpo@nordiccloud.eu",
+    "admin_mfa": "Hardware FIDO2 YubiKeys enforced for 100% of admin accounts.",
+    "access_review": "Quarterly privileged access reviews and annual audit.",
+    "incident_response": "Documented IR plan; 48-hour GDPR Art. 33 breach notification SLA.",
+    "backup_restore": "Semi-annual full restore tests from immutable Warsaw snapshots.",
+    "encryption": "TLS 1.3 in transit, AES-256-GCM at rest."
+  }
+}

@@ -1,0 +1,94 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Length 691 >>
+stream
+BT
+/F1 11 Tf
+50 750 Td
+16 TL
+(NORDICCLOUD SP. Z O.O. - INFORMATION SECURITY & GDPR POLICY \(2026\)) Tj
+T* (Document ID: NC-SEC-2026-v1 | Classification: Confidential \(Synthetic Demo\)) Tj
+T* () Tj
+T* (1.1 Security Contact & Vulnerability Disclosure \(ISO 27001 A.5.6 / GDPR Art. 37\)) Tj
+T* (Dedicated security contact: security@nordiccloud.eu) Tj
+T* (Data Protection Officer \(DPO\): dpo@nordiccloud.eu) Tj
+T* () Tj
+T* (1.2 Administrator Multi-Factor Authentication \(ISO 27001 A.8.5 / NIST PR.AA-03\)) Tj
+T* (All administrator accounts require hardware-backed multi-factor authentication \(MFA\)) Tj
+T* (using FIDO2 YubiKeys. Password-only privileged access is technically blocked.) Tj
+ET
+endstream
+endobj
+3 0 obj
+<< /Length 592 >>
+stream
+BT
+/F1 11 Tf
+50 750 Td
+16 TL
+(NORDICCLOUD SP. Z O.O. - PAGE 2) Tj
+T* () Tj
+T* (1.3 Periodic User Access Reviews \(ISO 27001 A.5.18 / NIST PR.AA-05\)) Tj
+T* (Privileged and standard user access reviews are conducted quarterly by system owners) Tj
+T* (and audited annually with immutable entitlement logs.) Tj
+T* () Tj
+T* (1.4 Incident Response & GDPR Art. 33 Breach Notification \(ISO 27001 A.5.24\)) Tj
+T* (NordicCloud maintains a documented incident response plan tested semi-annually.) Tj
+T* (Personal data breaches are reported to controllers within 48 hours \(under GDPR 72h SLA\).) Tj
+ET
+endstream
+endobj
+4 0 obj
+<< /Length 597 >>
+stream
+BT
+/F1 11 Tf
+50 750 Td
+16 TL
+(NORDICCLOUD SP. Z O.O. - PAGE 3) Tj
+T* () Tj
+T* (1.5 Backup Restoration Testing \(ISO 27001 A.8.13 / NIST PR.DS-11\)) Tj
+T* (Encrypted backups use immutable snapshots in europe-central2 \(Warsaw\) and full) Tj
+T* (backup restore tests are executed semi-annually with RPO <= 4 hours.) Tj
+T* () Tj
+T* (1.6 Encryption & GDPR Article 28 DPA \(ISO 27001 A.8.24 / GDPR Art. 28\)) Tj
+T* (Customer data is encrypted in transit via TLS 1.3 and at rest with AES-256-GCM.) Tj
+T* (NordicCloud executes a GDPR Article 28 DPA and publishes sub-processors with 30-day notice.) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 8 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R >> >> /Contents 2 0 R >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 8 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R >> >> /Contents 3 0 R >>
+endobj
+7 0 obj
+<< /Type /Page /Parent 8 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R >> >> /Contents 4 0 R >>
+endobj
+8 0 obj
+<< /Type /Pages /Kids [5 0 R 6 0 R 7 0 R] /Count 3 >>
+endobj
+9 0 obj
+<< /Type /Catalog /Pages 8 0 R >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000000821 00000 n 
+0000001464 00000 n 
+0000002112 00000 n 
+0000002238 00000 n 
+0000002364 00000 n 
+0000002490 00000 n 
+0000002559 00000 n 
+trailer
+<< /Size 10 /Root 9 0 R >>
+startxref
+2608
+%%EOF

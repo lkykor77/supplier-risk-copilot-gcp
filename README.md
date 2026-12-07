@@ -68,6 +68,15 @@ Using the sample 3-page supplier packet [examples/nordiccloud_security_packet_20
 #### 3. Admin Review Console — Live Gemma 3 4B Verdicts, Exact Page Citations, Human Approval & AI Assistant
 ![Live Admin Review Console on Google Cloud Run](docs/screenshots/gcp-admin-console.png)
 
+<details>
+<summary>View more Admin Console screenshots (remaining controls, audit log &amp; grounded AI chat)</summary>
+
+![Admin Review Console — Controls & Citations (Page 2)](docs/screenshots/gcp-admin-console-2.png)
+
+![Admin Review Console — Audit Log & AI Assistant (Page 3)](docs/screenshots/gcp-admin-console-3.png)
+
+</details>
+
 ---
 
 ## Architecture Overview

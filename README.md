@@ -1,36 +1,75 @@
 # Supplier Risk AI Copilot on Google Cloud
 
-> **Live, EU-sovereign multi-component AI Engineering & Cloud Architecture showcase** — evolved from a local prototype ([Supplier_Risk_AI_Copilot](https://github.com/lkykor77/Supplier_Risk_AI_Copilot)) into a deployed **Google Cloud (`europe-central2` Warsaw)** platform built for **Cloud, AI Engineering, AI Agent (ADK), and Forward Deployed Engineer** roles.
+**A questionnaire answer is a claim. Make it reviewable — now at multi-tenant, EU-sovereign cloud scale.**
 
-Automates first-pass third-party security and privacy risk assessments against **ISO 27001**, **NIST CSF**, and **GDPR** while preserving strict confidentiality through **4-layer tenant isolation**, **verbatim page-level citations**, **Human-in-the-Loop (HITL) governance**, **read-only AI Agent containment**, and **strict GCP Free Trial FinOps** (\$300 / 90d credits, `0` GPUs, scale-to-zero).
+A **Cloud, AI Engineering & AI Agent (ADK) portfolio project** that redesigns my local-first prototype ([Supplier_Risk_AI_Copilot](https://github.com/lkykor77/Supplier_Risk_AI_Copilot)) into a **live-deployed, production-grade Google Cloud (`europe-central2` Warsaw)** platform for pre-engagement third-party information security and privacy risk assessment (**ISO 27001**, **NIST CSF**, and **GDPR**).
+
+The original prototype ran strictly on a single laptop (LM Studio + local files) so confidential supplier security policies would never be uploaded to consumer SaaS AI tools. This project keeps that **confidential-documents promise** while solving multi-tenant isolation, EU data residency, traceable RAG citations, Human-in-the-Loop (HITL) governance, read-only AI Agent containment, automated CI evaluation gates, and strict FinOps (\$300 GCP Free Trial, `0` GPUs, scale-to-zero).
+
+---
+
+## What This Project Demonstrates
+
+| Engineering Capability | Concrete Evidence in This Repository |
+| :--- | :--- |
+| **Cloud & Distributed Systems Architecture** | Multi-component GCP deployment in `europe-central2` (Warsaw): separate Cloud Run services (`vendor-portal`, `admin-console`, `admin-agent`, private `open-llm`), Cloud SQL PostgreSQL 16 (`pgvector`), GCS, Cloud Workflows, Pub/Sub DLQ, Terraform (`dev`/`prod`), and 5 ADRs |
+| **Confidential Multi-Tenant Security** | 4-layer tenant isolation (verified JWT `tenant_id` → API `404` non-enumeration → tenant-prefixed GCS V4 Signed URLs → PostgreSQL `FORCE ROW LEVEL SECURITY`), EICAR/PDF malware scan hook, selective Sensitive Data Protection, and STRIDE + OWASP LLM threat model |
+| **Trustworthy RAG & AI Engineering** | Page-bounded, section-aware chunking (`Recall@3: 0.12 → 0.94`), verbatim `{document, page, quote}` citation verification (fail-closed retries), `insufficient_evidence` short-circuiting, deterministic risk scoring, and pluggable `ModelRouter` (Warsaw **Google Gemma 3 4B** + Vertex AI EU) |
+| **Safe Enterprise AI Agents (Google ADK)** | Admin Agent built with **Google Agent Development Kit** exposing 5 RBAC-enforced tools backed by a `SELECT`-only PostgreSQL role (`adk_readonly_role`) — immune to prompt-injected DB writes and gated by mandatory human confirmation on drafts |
+| **Evaluation, CI/CD & Production Operations** | Offline CI regression gate (50 labeled retrieval pairs + 20 scripted agent scenarios + 23 unit tests + `terraform fmt`), managed `europe-central2` Cloud Build, 10% canary rollouts, 10-second `AI_ASSESSMENT_KILL_SWITCH`, SLOs, and an 11-item live deployment postmortem |
+
+---
+
+## Why This Project Matters
+
+### The Business Problem & Analyst Pain Points
+Before sharing sensitive data, granting production access, or depending on a new vendor, security and procurement teams must answer: ***What information security and GDPR risk does this supplier introduce, what exact evidence supports each claim, and what gaps must be resolved before signing?***
+
+In practice, Third-Party Risk Management (TPRM) teams hit five recurring pain points:
+1. **Fragmented, lengthy evidence:** Suppliers submit inconsistent 20–150 page PDFs, scanned SOC 2 / policy packs, and ad-hoc questionnaires across annual reviews and post-incident updates.
+2. **Manual citation hunting:** Analysts spend hours hunting through PDFs to verify basic controls (MFA, backup restore tests, 72-hour GDPR Art. 33 breach SLAs, Art. 28 DPAs).
+3. **Unverifiable AI hallucinations:** Naive LLM wrappers invent quotes, guess on missing controls instead of abstaining, and produce nondeterministic risk scores that fail security audits.
+4. **Confidentiality & cross-tenant risk:** Supplier security policies expose internal architecture and incident procedures — uploading them to consumer AI tools or leaking one vendor's packet to another is a legal and GDPR breach.
+5. **Single-laptop bottlenecks:** Running a local model on one analyst's machine cannot support external supplier portals, multi-reviewer audit trails, GDPR Art. 17 erasure, or organizational scale.
+
+### How This AI Tool Helps — and How Google Cloud Upgrades the Original Prototype
+
+| Dimension | Original Local Prototype (`Supplier_Risk_AI_Copilot`) | Google Cloud Redesign (`supplier-risk-copilot-gcp`) |
+| :--- | :--- | :--- |
+| **Vendor Intake** | Manual local file drop on one analyst's laptop | Invite-only **Cloud Run Vendor Portal** with tenant-prefixed **GCS V4 Signed URLs** & malware/EICAR scan hook |
+| **Tenant & Data Isolation** | Single-user local directory | **4-layer isolation** culminating in **Cloud SQL PostgreSQL 16 `FORCE ROW LEVEL SECURITY`** (including hiding unapproved drafts from vendors) |
+| **OCR, Privacy & RAG** | Local PDFKit/OCR + local embeddings | **Hybrid OCR** (PyMuPDF in Warsaw + Document AI `eu` for scans), **Selective SDP** (redacts secrets/personal emails while keeping `security@` & `dpo@`), blue/green versioned **`pgvector`** |
+| **Model Serving & Sovereignty** | LM Studio on a single workstation | Pluggable **`ModelRouter`**: live private IAM-authenticated **Google Gemma 3 4B** on Cloud Run (`europe-central2`, `12Gi`, scale-to-0 \$0 idle) + **Vertex AI Gemini EU** / GKE `vLLM` L4 GPU for enterprise `prod` |
+| **Human Review & AI Agent** | Single-user local review UI | **Admin Review Console** (Approve/Edit/Reject/Finalize + immutable `review_audit_log`) + **Google ADK Admin Agent** (`SELECT`-only DB role + human-confirmed follow-up drafts) |
+| **Reliability & Governance** | Manual local test runs | **GitHub Actions CI/CD** blocking merges on retrieval/citation/RBAC regressions, managed **Cloud Build**, **10% canary rollouts**, **DLQ alerts**, and a 10-second **AI Kill Switch** |
 
 ---
 
 ## Live Deployment Status (`europe-central2` Warsaw)
 
-| Component | Deployed GCP Runtime | Key Engineering Controls |
+| Component | Deployed GCP Runtime | Key Controls |
 | :--- | :--- | :--- |
-| **Vendor Portal** | Cloud Run (`vendor-portal`) | Invite-only tenant auth, V4 Signed URL uploads, EICAR/PDF malware hook, fast `< 1s` confirm + per-control streaming `%` & ETA |
-| **Admin Review Console** | Cloud Run (`admin-console`) | Vendor risk dashboard, clickable verbatim `{doc, page, quote}` citations, Approve/Edit/Reject/Finalize + immutable audit log + grounded AI chat |
-| **Sovereign Open-Weight LLM** | Private Cloud Run (`open-llm`, `12Gi`, `4 vCPU`, scale-to-0) | **Google Gemma 3 4B (`gemma3:4b`)** baked into image, private **IAM OIDC-only** invocation (`sa-vendor-portal` & `sa-admin-console`), 100% Warsaw residency, \$0 idle |
-| **ADK Admin Agent** | Internal Cloud Run (`admin-agent`) | Google ADK `LlmAgent` with 5 RBAC-enforced tools, PostgreSQL `adk_readonly_role` (`SELECT`-only), mandatory human confirmation on drafts |
-| **Operational & Vector Store** | Cloud SQL PostgreSQL 16 (`db-f1-micro`, `pgvector`) | Unified transactional + vector store with **`FORCE ROW LEVEL SECURITY`**, atomic GDPR Art. 17 cascading erasure, `pgaudit` enabled |
-| **CI/CD & Build Pipeline** | GitHub Actions + Google Cloud Build + Artifact Registry | PR merge gate (23 unit tests + 50-pair retrieval / 20-case agent offline evals + `terraform fmt`), managed `europe-central2` Cloud Build (`.gcloudignore` < 200 KB) |
+| **Vendor Portal** | Cloud Run (`vendor-portal`) | Invite-only auth, V4 Signed URLs, malware hook, `< 1s` confirm + per-control streaming `%` & ETA |
+| **Admin Review Console** | Cloud Run (`admin-console`) | Risk dashboard (`confirmed_gap_score` vs. `uncertainty_score`), verbatim page citations, HITL approval, audit log & grounded chat |
+| **Sovereign Open-Weight LLM** | Private Cloud Run (`open-llm`, `12Gi`, `4 vCPU`, scale-to-0) | **Google Gemma 3 4B (`gemma3:4b`)** baked into container, private **IAM OIDC-only** auth, 100% Warsaw residency, \$0 idle |
+| **ADK Admin Agent** | Internal Cloud Run (`admin-agent`) | Google ADK `LlmAgent` + 5 RBAC tools + `adk_readonly_role` (`SELECT`-only) |
+| **Operational & Vector Store** | Cloud SQL PostgreSQL 16 (`db-f1-micro`, `pgvector`) | Unified DB + vector store with `FORCE ROW LEVEL SECURITY`, `pgaudit`, atomic GDPR Art. 17 erasure |
+| **CI/CD & Build Pipeline** | GitHub Actions + Cloud Build + Artifact Registry | Offline eval merge gate, managed `europe-central2` Cloud Build (`.gcloudignore` < 200 KB) |
 
 ---
 
 ## End-to-End Demo: What Happens When a Supplier Uploads a Document
 
-Use the included synthetic 3-page supplier packet [examples/nordiccloud_security_packet_2026.pdf](examples/nordiccloud_security_packet_2026.pdf) (2.8 KB):
+Using the synthetic 3-page supplier packet [examples/nordiccloud_security_packet_2026.pdf](examples/nordiccloud_security_packet_2026.pdf) (2.8 KB):
 
-1. **Tenant-Isolated Sign-In (Vendor Portal):** Supplier signs in (demo tokens: `demo-nordiccloud-token` or `demo-balticpay-token`). `tenant_id` is extracted exclusively from the verified token — never from URLs or request bodies.
-2. **Validation, Signed URL & Malware Hook (< 1s):** File extension/MIME/size (≤ 25 MB) and path-traversal checks run before minting a tenant-prefixed GCS V4 Signed URL (`tenants/{tenant_id}/submissions/{sub_id}/...`). The malware hook verifies `%PDF-` magic bytes, EICAR signatures, and active PDF script markers (`/JavaScript`, `/OpenAction`).
-3. **Hybrid Parse, Selective SDP & Page-Bounded Chunking (< 1s):** Digital pages parse locally in Warsaw via PyMuPDF (scanned pages route to Document AI `eu`). Sensitive Data Protection redacts API keys, IBANs, phone numbers, and personal emails while **preserving corporate compliance contacts (`security@`, `dpo@`)**. Chunks never cross page boundaries and inherit section headings.
-4. **Per-Control Streaming Assessment with Live `%` & ETA:** To eliminate HTTP `504` timeouts on CPU inference, the portal streams **1 control per request** (`CTL-01`..`CTL-07`) to the private Warsaw **Gemma 3 4B** service (`open-llm`), showing real `%` completion (`20% → 100%`), per-control verdicts, and a live ETA computed from actual measured seconds/control. Each finding is validated for **verbatim `{document, page, quote}` citations** (failing closed to `insufficient_evidence` instead of guessing) and upserted incrementally to **Cloud SQL**.
-5. **Human-in-the-Loop Review & Grounded AI Agent (Admin Console):**
-   - Reviewers inspect deterministic risk scores (**`confirmed_gap_score`** separated from **`uncertainty_score`**), verify exact page quotes, and click **Approve / Edit / Reject** (every action appends to immutable `review_audit_log`).
-   - Reviewers ask the **ADK Admin Agent** to summarize gaps or draft follow-up emails — it operates read-only and returns `DRAFT_PENDING_CONFIRMATION` (`sent: false`).
-   - Clicking **Finalize & Release Follow-Ups** locks the assessment and flips `approved_for_vendor = TRUE` in Cloud SQL — **only then** do approved follow-up questions appear in the supplier's Vendor Portal (and remain invisible to other tenants).
+1. **Tenant-Isolated Sign-In (Vendor Portal):** Supplier signs in (`demo-nordiccloud-token` or `demo-balticpay-token`). `tenant_id` comes strictly from the verified token — never from URLs or request bodies.
+2. **Validation, Signed URL & Malware Hook (< 1s):** Allowlist checks (`.pdf`/`.json`, ≤ 25 MB, no path traversal) run before minting a tenant-prefixed GCS V4 Signed URL. The malware hook checks `%PDF-` magic bytes, EICAR signatures, and active PDF scripts (`/JavaScript`, `/OpenAction`).
+3. **Parse, Selective SDP & Page-Bounded Chunking (< 1s):** PyMuPDF extracts pages in Warsaw (scanned pages route to Document AI `eu`). Selective SDP redacts API keys, IBANs, phone numbers, and personal emails while **preserving `security@` and `dpo@`**. Chunks stay single-page and inherit section headings.
+4. **Per-Control Streaming Assessment with Live `%` & ETA:** To eliminate HTTP `504` timeouts on CPU inference, the portal streams **1 control per request** (`CTL-01`..`CTL-07`) to the private Warsaw **Gemma 3 4B** service (`open-llm`), updating a real `%` progress bar (`20% → 100%`) and measured ETA. Every verdict is checked for **verbatim `{document, page, quote}` citations** (failing closed to `insufficient_evidence` instead of guessing) and upserted incrementally into **Cloud SQL**.
+5. **HITL Review, Grounded ADK Agent & Follow-Up Release (Admin Console):**
+   - Reviewers inspect deterministic risk scores, verify exact verbatim page quotes, and **Approve / Edit / Reject** (each action appends to immutable `review_audit_log`).
+   - Reviewers ask the **ADK Admin Agent** to summarize GDPR gaps or draft follow-up emails — it operates read-only and returns `DRAFT_PENDING_CONFIRMATION` (`sent: false`).
+   - Clicking **Finalize & Release Follow-Ups** locks the assessment and sets `approved_for_vendor = TRUE` in Cloud SQL — **only then** do approved follow-ups appear in the supplier's Vendor Portal (and stay invisible to every other vendor).
 
 ### Live Cloud Run Screenshots (`europe-central2` Warsaw)
 
@@ -58,12 +97,6 @@ flowchart LR
   ADK --> SQL
 ```
 
-### Core Architectural Tradeoffs (Documented in `adr/`)
-- **4-Layer Tenant Isolation:** Verified JWT `tenant_id` claim → API `404` non-enumeration → server-minted GCS Signed URL prefix → PostgreSQL `FORCE ROW LEVEL SECURITY` (including an RLS rule hiding unapproved draft follow-ups from vendors).
-- **Unified Operational + Vector Store ([ADR-0002](adr/0002-cloud-sql-pgvector-with-rls.md)):** Cloud SQL `pgvector` gives transactional consistency, RLS, and single-transaction GDPR Art. 17 erasure for ~\$10/mo vs. ~\$70+/mo always-on Vertex Vector Search — with a wire-compatible AlloyDB ScaNN upgrade path at >5,000 vendors.
-- **Pluggable Hybrid Model Serving ([ADR-0003](adr/0003-hybrid-model-serving-vertex-and-gke.md)):** Single `ModelRouter` abstraction switches via config between **Warsaw sovereign open-weight (`gemma3:4b` on Cloud Run / GKE `vLLM` L4)** and **Vertex AI Gemini EU**, plus a 10-second `AI_ASSESSMENT_KILL_SWITCH=true` fallback to human-only review.
-- **Deterministic Risk Scoring ([docs/assessment-pipeline.md](docs/assessment-pipeline.md)):** Never trusts LLM arithmetic for authoritative scores — computes weighted scores deterministically in Python while separating confirmed gaps from evidence uncertainty.
-
 ---
 
 ## Measured Before → After Impact
@@ -87,8 +120,8 @@ Every major production issue encountered during the live GCP rollout was fixed a
 
 | Challenge Hit in Live GCP | Root Cause | Engineering Fix |
 | :--- | :--- | :--- |
-| **Vertex AI Gemini `404` & AI Studio `402` on Free Trial** | Late-2026 GCP policy excludes \$300 Free Trial credits from Vertex Gemini; AI Studio required EU prepayment | Pivoted cleanly via `ModelRouter` to private IAM-authenticated **Google Gemma 3 4B** on Cloud Run (`europe-central2`, 100% Free Trial covered, 100% Warsaw residency, \$0 idle) |
-| **Cloud Run `open-llm` `503` OOM (`8274 > 8192 MiB`)** | `OLLAMA_NUM_PARALLEL=2` doubled Gemma 3 4B KV-cache RAM, exceeding `8Gi` by 82 MiB | Verified via Cloud Logging (no guessing); tuned to `12Gi` RAM + `OLLAMA_NUM_PARALLEL=1` + transient `503` backoff retries |
+| **Vertex AI Gemini `404` & AI Studio `402` on Free Trial** | Late-2026 GCP policy excludes \$300 Free Trial credits from Vertex Gemini; AI Studio required EU prepayment | Pivoted via `ModelRouter` to private IAM-authenticated **Google Gemma 3 4B** on Cloud Run (`europe-central2`, 100% Free Trial covered, 100% Warsaw residency, \$0 idle) |
+| **Cloud Run `open-llm` `503` OOM (`8274 > 8192 MiB`)** | `OLLAMA_NUM_PARALLEL=2` doubled Gemma 3 4B KV-cache RAM, exceeding `8Gi` by 82 MiB | Verified via Cloud Logging; tuned to `12Gi` RAM + `OLLAMA_NUM_PARALLEL=1` + transient `503` backoff retries |
 | **Synchronous 7-Control `504 Gateway Timeout` (> 300s)** | Running 7 sequential CPU LLM calls in one HTTP handler exceeded Cloud Run's 300s timeout and hid progress | Refactored into `< 1s` `/confirm` + per-control streaming endpoint (`/assessments/{id}/controls/{0..6}`), incremental Cloud SQL upserts, `max_output_tokens=384`, and a real `%` + ETA progress bar |
 | **Cloud Shell `docker push` Resets & Cloud Build `403` + 120 MiB Bloat** | Local Cloud Shell `dockerd` hit `connection refused`; fresh-project Cloud Build SA lacked GCS/AR/Logging IAM and uploaded `.terraform/` | Switched to managed `europe-central2` **Cloud Build** ([cloudbuild.yaml](cloudbuild.yaml)), granted scoped Cloud Build SA IAM, and added [.gcloudignore](.gcloudignore) (**120 MiB → < 200 KB**) |
 | **Cloud SQL `400 Invalid Tier (db-f1-micro)`** | Terraform `google` provider v6 changed default Cloud SQL edition to expensive `ENTERPRISE_PLUS` | Explicitly pinned `edition = "ENTERPRISE"` in [infra/core/main.tf](infra/core/main.tf) |

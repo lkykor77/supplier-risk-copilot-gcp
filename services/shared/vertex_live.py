@@ -38,7 +38,11 @@ class LiveVertexGenAiProvider:
         from google import genai  # type: ignore[import-not-found]
         from google.genai import types  # type: ignore[import-not-found]
 
-        client = genai.Client(vertexai=True, project=self._project_id, location=self._location)
+        api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        if api_key:
+            client = genai.Client(api_key=api_key)
+        else:
+            client = genai.Client(vertexai=True, project=self._project_id, location=self._location)
         cfg = types.GenerateContentConfig(
             system_instruction=request.system_prompt,
             temperature=request.temperature if request.temperature is not None else self._temperature,
@@ -71,7 +75,11 @@ def generate_chat_reply(
     from google import genai  # type: ignore[import-not-found]
     from google.genai import types  # type: ignore[import-not-found]
 
-    client = genai.Client(vertexai=True, project=project_id, location=location)
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if api_key:
+        client = genai.Client(api_key=api_key)
+    else:
+        client = genai.Client(vertexai=True, project=project_id, location=location)
     selected_model = model_name or os.getenv("VERTEX_GEMINI_MODEL", "gemini-2.5-flash")
     prompt = (
         f"VERIFIED READ-ONLY TOOL DATA (from Cloud SQL):\n{context_json}\n\n"

@@ -134,6 +134,7 @@ resource "google_sql_database_instance" "main" {
   deletion_protection = var.environment == "prod"
 
   settings {
+    edition           = "ENTERPRISE"
     tier              = var.db_tier
     availability_type = var.enable_db_ha ? "REGIONAL" : "ZONAL"
     disk_autoresize   = true

@@ -1,0 +1,14 @@
+# Managed Google Cloud Build config — builds & pushes any service directly over Google's internal network
+# (Eliminates Cloud Shell local dockerd egress/connection-refused errors; 120 build-min/day free tier)
+steps:
+  - name: "gcr.io/cloud-builders/docker"
+    args:
+      - "build"
+      - "-t"
+      - "europe-central2-docker.pkg.dev/$PROJECT_ID/supplier-risk/${_IMAGE}:${_TAG}"
+      - "-f"
+      - "services/${_SERVICE}/Dockerfile"
+      - "."
+
+images:
+  - "europe-central2-docker.pkg.dev/$PROJECT_ID/supplier-risk/${_IMAGE}:${_TAG}"

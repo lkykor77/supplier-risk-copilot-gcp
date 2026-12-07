@@ -60,19 +60,31 @@ Using the sample 3-page supplier packet [examples/nordiccloud_security_packet_20
 ### Live Cloud Run Screenshots (`europe-central2`)
 
 #### 1. Invite-Only Vendor Sign-In — Tenant-Scoped Access Gate
+*Why it matters:* External suppliers cannot self-register; each login token binds strictly to one company's `tenant_id`, forming Layer 1 of our 4-layer tenant isolation so vendors can never see or probe another supplier's workspace.
+
 ![Invite-Only Vendor Sign-In on Google Cloud Run](docs/screenshots/gcp-vendor-signin.jpg)
 
 #### 2. Vendor Portal — Isolated Upload, Malware Check & Live Per-Control Progress (`100%`)
+*Why it matters:* Demonstrates direct-to-GCS tenant-prefixed uploads, automatic malware/script screening (`Scan: CLEAN`), and per-control streaming with a real `%` progress bar and ETA (eliminating 300s Cloud Run `504` timeouts on CPU inference). Only human-approved follow-up questions ever appear in the right-hand panel.
+
 ![Live Vendor Portal on Google Cloud Run](docs/screenshots/gcp-vendor-portal.png)
 
 #### 3. Admin Review Console — Risk Band & Scoring Guide, Live Gemma 3 4B Verdicts & Exact Page Citations
+*Why it matters:* Shows rule-based risk scoring separating **Confirmed Gaps** (failed/partial controls) from **Uncertainty** (missing evidence), paired with verified verbatim `[document, p. X]` quotes and mandatory **Approve / Edit / Reject / Finalize** human sign-off before any verdict is final or follow-ups are released.
+
 ![Live Admin Review Console on Google Cloud Run](docs/screenshots/gcp-admin-console.png)
 
-#### 4. ADK Admin Agent — Read-Only Grounded Chat with Live `%` Progress, ETA & Citations
-![Live ADK Admin Agent on Google Cloud Run](docs/screenshots/gcp-adk-admin-agent.png)
+#### 4. ADK Admin Agent — Grounded Risk Analysis & Human-Confirmed Follow-Up Drafting
+*Why it matters:* Built with **Google ADK** on a **read-only** database role (`adk_readonly_role`) so even prompt injection inside a supplier PDF cannot alter risk records. Reviewers get cited answers and draft follow-up emails with live `%` / ETA feedback — nothing is ever sent or saved without human confirmation.
+
+![Live ADK Admin Agent — Grounded GDPR Gap Analysis](docs/screenshots/gcp-adk-admin-agent.png)
+
+![Live ADK Admin Agent — Follow-Up Draft & Citations](docs/screenshots/gcp-adk-admin-agent2.png)
 
 <details>
 <summary>View more Admin Console screenshots (remaining controls &amp; immutable audit log)</summary>
+
+*Full control-by-control breakdown and the append-only `review_audit_log` recording every reviewer approval, override note, and finalization event in Cloud SQL.*
 
 ![Admin Review Console — Controls & Citations (Page 2)](docs/screenshots/gcp-admin-console-2.png)
 

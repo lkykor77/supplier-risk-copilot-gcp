@@ -38,9 +38,11 @@
     .p-bar { height:100%; width:0%; background:linear-gradient(90deg, var(--accent), var(--ok)); transition:width 0.4s ease; }
     .btn-ghost { background:transparent; color:var(--muted); border:1px solid var(--border); font-size:12px; padding:4px 10px; }
     textarea { width:100%; background:#0b1220; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:10px; resize:vertical; }
-    .kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:12px 0; }
+    .kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:12px 0 8px; }
     .kpi { background:#0b1220; border:1px solid var(--border); border-radius:8px; padding:10px; text-align:center; }
     .kpi strong { font-size:20px; display:block; }
+    .score-guide { background:#0b1220; border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin-bottom:14px; font-size:12px; color:#cbd5e1; line-height:1.5; }
+    .score-guide .bands { display:flex; gap:10px; flex-wrap:wrap; margin-top:4px; }
   </style>
 </head>
 <body>
@@ -112,14 +114,21 @@
       document.querySelectorAll(".vendor-btn").forEach(b => b.classList.remove("active"));
     }
 
+    function riskBand(score) {
+      if (score <= 20) return { label: "Low Risk (0–20)", cls: "b-ok" };
+      if (score <= 45) return { label: "Moderate Risk (21–45)", cls: "b-warn" };
+      return { label: "High Risk (46–100)", cls: "b-danger" };
+    }
+
     function renderDetail() {
       const d = currentDetail;
       const el = document.getElementById("detail-view");
       if (!d.assessment) {
-        el.innerHTML = `<h2>${d.vendor.name}</h2><p class="muted">No assessments yet. Upload a PDF in the Vendor Portal to trigger a live Vertex AI Gemini EU assessment.</p>`;
+        el.innerHTML = `<h2>${d.vendor.name}</h2><p class="muted">No assessments yet. Upload a PDF in the Vendor Portal to trigger a live assessment.</p>`;
         return;
       }
       const a = d.assessment;
+      const band = riskBand(a.overall_risk_score);
       const allReviewed = d.findings.every(f => f.review_status === "APPROVED" || f.review_status === "EDITED");
       el.innerHTML = `
         <div class="row">
@@ -128,14 +137,26 @@
             <span class="muted">Model: ${a.model_provider}/${a.model_name} · Prompt: ${a.prompt_version}</span>
           </div>
           <div>
+            <span class="badge ${band.cls}">${band.label}</span>
             <span class="badge ${vBadge(a.status)}">${a.status}</span>
             ${a.status !== "FINALIZED" ? `<button class="btn-ok" style="margin-left:8px" ${allReviewed ? "" : "disabled"} onclick="finalizeAssessment('${a.id}')">Finalize &amp; Release Follow-Ups</button>` : ""}
           </div>
         </div>
         <div class="kpis">
-          <div class="kpi"><span class="muted">Overall Risk</span><strong>${a.overall_risk_score}</strong></div>
+          <div class="kpi"><span class="muted">Overall Risk (0–100)</span><strong>${a.overall_risk_score}</strong></div>
           <div class="kpi"><span class="muted">Confirmed Gaps</span><strong>${a.confirmed_gap_score}</strong></div>
           <div class="kpi"><span class="muted">Uncertainty</span><strong>${a.uncertainty_score}</strong></div>
+        </div>
+        <div class="score-guide">
+          <strong>Scoring Guide (lower is better):</strong>
+          <code>Overall = Confirmed Gaps + Uncertainty</code>, computed deterministically from control verdicts
+          (<code>met = 0</code>, <code>partially_met = 50</code>, <code>insufficient_evidence = 85</code>, <code>not_met = 100</code>).
+          <strong>Confirmed Gaps</strong> reflects failed/partial controls; <strong>Uncertainty</strong> reflects missing evidence requiring vendor follow-up.
+          <div class="bands">
+            <span class="badge b-ok">0–20 Low Risk (Approve)</span>
+            <span class="badge b-warn">21–45 Moderate (Follow-Up)</span>
+            <span class="badge b-danger">46–100 High Risk (Escalate / Remediate)</span>
+          </div>
         </div>
         ${d.findings.map(f => `
           <div class="finding">

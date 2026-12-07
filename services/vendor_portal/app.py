@@ -118,7 +118,7 @@ def _run_inline_live_assessment(
     from services.ingestion_worker.pipeline import IngestionPipeline
     from services.ingestion_worker.vector_store import InMemoryVersionedVectorStore
     from services.shared.pg_store import is_postgres_configured, persist_assessment_run
-    from services.shared.vertex_live import LiveVertexGenAiProvider
+    from services.shared.vertex_live import build_live_assessment_provider
 
     cfg = IndexConfig(version_tag="live-v1", chunk_size_chars=600, chunk_overlap_chars=80, embedding_model="local-hash-v1", embedding_dim=128)
     embedder = LocalHashEmbedder(dimension=128)
@@ -141,11 +141,7 @@ def _run_inline_live_assessment(
         cfg,
     )
 
-    provider = LiveVertexGenAiProvider(
-        project_id=project_id,
-        location=os.getenv("VERTEX_EU_REGION", "europe-west4"),
-        model_name=os.getenv("VERTEX_GEMINI_MODEL", "gemini-2.5-flash"),
-    )
+    provider = build_live_assessment_provider(project_id=project_id)
     assessor = ControlAssessor(store=store, embedder=embedder, provider=provider, min_similarity=0.05)
     run = assessor.assess_submission(ctx.tenant_id, submission_id)
 

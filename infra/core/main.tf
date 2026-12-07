@@ -58,6 +58,7 @@ locals {
     assessment_worker = "sa-assessment-worker"
     workflows_orch    = "sa-workflows-orch"
     eventarc_invoker  = "sa-eventarc-invoker"
+    open_llm          = "sa-open-llm"
   }
 }
 
@@ -178,6 +179,49 @@ resource "google_sql_database" "copilot" {
 # ---------------------------------------------------------------------------
 # 6. Cloud Run Services (Scale-to-Zero, Kill Switch & Canary-Ready)
 # ---------------------------------------------------------------------------
+# Warsaw Sovereign Open-Weight LLM (Ollama Gemma 3 4B, 4 vCPU / 8 GiB, scale-to-zero, IAM-only)
+resource "google_cloud_run_v2_service" "open_llm" {
+  project  = var.project_id
+  name     = "open-llm"
+  location = var.region
+  ingress  = "INGRESS_TRAFFIC_ALL"
+
+  template {
+    service_account = google_service_account.components["open_llm"].email
+    timeout         = "300s"
+
+    scaling {
+      min_instance_count = 0
+      max_instance_count = 1
+    }
+
+    containers {
+      image = "${local.ar_prefix}/open-llm:${var.image_tag}"
+      ports {
+        container_port = 8080
+      }
+      resources {
+        limits = {
+          cpu    = "4"
+          memory = "8Gi"
+        }
+        cpu_idle = false
+      }
+    }
+  }
+  depends_on = [google_project_service.enabled]
+}
+
+# Only vendor-portal and admin-console SAs can invoke open-llm (zero public access)
+resource "google_cloud_run_v2_service_iam_member" "open_llm_invokers" {
+  for_each = toset(["vendor_portal", "admin_console"])
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_service.open_llm.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.components[each.value].email}"
+}
+
 resource "google_cloud_run_v2_service" "vendor_portal" {
   project  = var.project_id
   name     = "vendor-portal"
@@ -230,6 +274,14 @@ resource "google_cloud_run_v2_service" "vendor_portal" {
         name  = "DB_PASSWORD"
         value = var.db_password
       }
+      env {
+        name  = "OPEN_LLM_URL"
+        value = google_cloud_run_v2_service.open_llm.uri
+      }
+      env {
+        name  = "OPEN_LLM_MODEL"
+        value = "gemma3:4b"
+      }
       volume_mounts {
         name       = "cloudsql"
         mount_path = "/cloudsql"
@@ -278,6 +330,14 @@ resource "google_cloud_run_v2_service" "admin_console" {
       env {
         name  = "DB_PASSWORD"
         value = var.db_password
+      }
+      env {
+        name  = "OPEN_LLM_URL"
+        value = google_cloud_run_v2_service.open_llm.uri
+      }
+      env {
+        name  = "OPEN_LLM_MODEL"
+        value = "gemma3:4b"
       }
       volume_mounts {
         name       = "cloudsql"

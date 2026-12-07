@@ -1,0 +1,17 @@
+.git/
+.github/
+.agents/
+infra/
+docs/
+adr/
+tests/
+examples/
+reports/
+showcase/
+review_ui/
+__pycache__/
+*.pyc
+*.pdf
+*.tfvars
+*.tfstate*
+.terraform/

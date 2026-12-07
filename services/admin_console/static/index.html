@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Review Console — Supplier Risk AI Copilot</title>
+  <style>
+    :root { --bg:#0f172a; --surface:#1e293b; --border:#334155; --text:#f8fafc; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; --danger:#ef4444; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
+    .topbar { display:flex; justify-content:space-between; align-items:center; padding:14px 24px; background:var(--surface); border-bottom:1px solid var(--border); }
+    .tag { font-size:12px; padding:2px 8px; border-radius:999px; background:#0c4a6e; color:#bae6fd; margin-left:8px; }
+    .layout { display:grid; grid-template-columns:280px 1fr 360px; gap:16px; padding:20px; min-height:calc(100vh - 58px); }
+    @media (max-width:1100px) { .layout { grid-template-columns:1fr; } }
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:16px; }
+    .vendor-btn { width:100%; text-align:left; background:#0b1220; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:10px; cursor:pointer; }
+    .vendor-btn.active { border-color:var(--accent); }
+    .badge { font-size:11px; padding:2px 8px; border-radius:999px; font-weight:600; display:inline-block; }
+    .b-ok { background:#14532d; color:#86efac; }
+    .b-warn { background:#78350f; color:#fde68a; }
+    .b-danger { background:#7f1d1d; color:#fecaca; }
+    .finding { background:#0b1220; border:1px solid var(--border); border-radius:8px; padding:14px; margin-bottom:12px; }
+    .quote { border-left:3px solid var(--accent); padding-left:10px; color:#cbd5e1; font-size:13px; margin:8px 0; }
+    .row { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+    .actions { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+    button { border:none; border-radius:6px; padding:7px 12px; font-weight:600; cursor:pointer; }
+    .btn-primary { background:var(--accent); color:#082f49; }
+    .btn-ok { background:var(--ok); color:#052e16; }
+    .btn-warn { background:var(--warn); color:#451a03; }
+    .btn-danger { background:var(--danger); color:#fff; }
+    .muted { color:var(--muted); font-size:13px; }
+    .chat-box { display:flex; flex-direction:column; height:72vh; }
+    .chat-log { flex:1; overflow-y:auto; background:#0b1220; border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:10px; white-space:pre-wrap; font-size:13px; }
+    textarea { width:100%; background:#0b1220; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:10px; resize:vertical; }
+    .kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:12px 0; }
+    .kpi { background:#0b1220; border:1px solid var(--border); border-radius:8px; padding:10px; text-align:center; }
+    .kpi strong { font-size:20px; display:block; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div><strong>Supplier Risk Copilot</strong><span class="tag">Admin Review Console · EU (Warsaw + Vertex AI)</span></div>
+    <button class="btn-primary" onclick="loadVendors()">Refresh</button>
+  </header>
+
+  <main class="layout">
+    <section class="card">
+      <h3 style="margin-top:0">Vendors</h3>
+      <div id="vendor-list"><p class="muted">Loading vendors...</p></div>
+    </section>
+
+    <section class="card">
+      <div id="detail-view"><p class="muted">Select a vendor to inspect Gemini findings, verbatim citations, and approve verdicts.</p></div>
+    </section>
+
+    <section class="card chat-box">
+      <h3 style="margin-top:0">ADK Admin Agent (Read-Only + Suggestions)</h3>
+      <div id="chat-log" class="chat-log">Select a vendor, then ask questions like:
+• "Summarize NordicCloud's GDPR gaps with page citations."
+• "Draft a follow-up email for any insufficient_evidence controls."</div>
+      <textarea id="chat-input" rows="3" placeholder="Ask about the selected vendor..."></textarea>
+      <button class="btn-primary" style="margin-top:8px" onclick="sendChat()">Ask ADK Agent</button>
+    </section>
+  </main>
+
+  <script>
+    let currentVendorId = null;
+    let currentDetail = null;
+
+    function vBadge(v) {
+      if (v === "met" || v === "APPROVED" || v === "FINALIZED") return "b-ok";
+      if (v === "not_met" || v === "REJECTED") return "b-danger";
+      return "b-warn";
+    }
+
+    async function loadVendors() {
+      const res = await fetch("/api/v1/admin/vendors");
+      const data = await res.json();
+      const box = document.getElementById("vendor-list");
+      box.innerHTML = data.vendors.map(v => {
+        const a = v.latest_assessment;
+        const badge = a ? `<span class="badge ${vBadge(a.status)}">${a.status} · Risk ${a.overall_risk_score}</span>` : `<span class="badge b-warn">No Assessment</span>`;
+        return `<button class="vendor-btn ${v.id === currentVendorId ? "active" : ""}" onclick="selectVendor('${v.id}')">
+          <strong>${v.name}</strong><br/><span class="muted">${v.contact_email}</span><div style="margin-top:6px">${badge}</div>
+        </button>`;
+      }).join("");
+      if (!currentVendorId && data.vendors.length) selectVendor(data.vendors[0].id);
+    }
+
+    async function selectVendor(id) {
+      currentVendorId = id;
+      const res = await fetch(`/api/v1/admin/vendors/${id}`);
+      currentDetail = await res.json();
+      renderDetail();
+      document.querySelectorAll(".vendor-btn").forEach(b => b.classList.remove("active"));
+    }
+
+    function renderDetail() {
+      const d = currentDetail;
+      const el = document.getElementById("detail-view");
+      if (!d.assessment) {
+        el.innerHTML = `<h2>${d.vendor.name}</h2><p class="muted">No assessments yet. Upload a PDF in the Vendor Portal to trigger a live Vertex AI Gemini EU assessment.</p>`;
+        return;
+      }
+      const a = d.assessment;
+      const allReviewed = d.findings.every(f => f.review_status === "APPROVED" || f.review_status === "EDITED");
+      el.innerHTML = `
+        <div class="row">
+          <div>
+            <h2 style="margin:0">${d.vendor.name}</h2>
+            <span class="muted">Model: ${a.model_provider}/${a.model_name} · Prompt: ${a.prompt_version}</span>
+          </div>
+          <div>
+            <span class="badge ${vBadge(a.status)}">${a.status}</span>
+            ${a.status !== "FINALIZED" ? `<button class="btn-ok" style="margin-left:8px" ${allReviewed ? "" : "disabled"} onclick="finalizeAssessment('${a.id}')">Finalize &amp; Release Follow-Ups</button>` : ""}
+          </div>
+        </div>
+        <div class="kpis">
+          <div class="kpi"><span class="muted">Overall Risk</span><strong>${a.overall_risk_score}</strong></div>
+          <div class="kpi"><span class="muted">Confirmed Gaps</span><strong>${a.confirmed_gap_score}</strong></div>
+          <div class="kpi"><span class="muted">Uncertainty</span><strong>${a.uncertainty_score}</strong></div>
+        </div>
+        ${d.findings.map(f => `
+          <div class="finding">
+            <div class="row">
+              <strong>${f.control_id} · ISO ${f.iso_27001} / NIST ${f.nist_csf}${f.gdpr_article ? " / GDPR " + f.gdpr_article : ""}</strong>
+              <div>
+                <span class="badge ${vBadge(f.verdict)}">${f.verdict}</span>
+                <span class="badge ${vBadge(f.review_status)}">${f.review_status}</span>
+              </div>
+            </div>
+            <p style="margin:8px 0">${f.rationale}</p>
+            ${(f.citations || []).map(c => `<div class="quote"><strong>[${c.document}, p. ${c.page}]</strong> "${c.quote}"</div>`).join("")}
+            ${(f.suggested_follow_ups || []).length ? `<p class="muted"><strong>Suggested Follow-Up:</strong> ${f.suggested_follow_ups.join(" | ")}</p>` : ""}
+            ${a.status !== "FINALIZED" ? `
+              <div class="actions">
+                <button class="btn-ok" onclick="reviewFinding('${a.id}','${f.id}','approve')">Approve</button>
+                <button class="btn-warn" onclick="editFinding('${a.id}','${f.id}')">Edit Verdict</button>
+                <button class="btn-danger" onclick="reviewFinding('${a.id}','${f.id}','reject')">Reject</button>
+              </div>` : ""}
+          </div>
+        `).join("")}
+        <h4>Immutable Audit Log (${d.audit_log.length})</h4>
+        ${d.audit_log.map(l => `<div class="muted">• ${l.created_at} — <strong>${l.actor_id}</strong>: ${l.action} ${l.reason ? "(" + l.reason + ")" : ""}</div>`).join("") || "<p class='muted'>No review actions yet.</p>"}
+      `;
+    }
+
+    async function reviewFinding(assessmentId, findingId, action) {
+      const note = action === "reject" ? (prompt("Reason for rejection:") || "Needs manual check") : "Verified in Admin Console";
+      const res = await fetch(`/api/v1/admin/vendors/${currentVendorId}/assessments/${assessmentId}/findings/${findingId}/review`, {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ action, reviewer_id: "reviewer-admin", note })
+      });
+      if (!res.ok) return alert((await res.json()).detail);
+      currentDetail = await res.json();
+      renderDetail();
+      loadVendors();
+    }
+
+    async function editFinding(assessmentId, findingId) {
+      const newVerdict = prompt("Enter new verdict (met / partially_met / not_met / insufficient_evidence):", "partially_met");
+      if (!newVerdict) return;
+      const note = prompt("Mandatory reviewer note explaining override:");
+      if (!note) return;
+      const res = await fetch(`/api/v1/admin/vendors/${currentVendorId}/assessments/${assessmentId}/findings/${findingId}/review`, {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ action: "edit", reviewer_id: "reviewer-admin", new_verdict: newVerdict.trim(), note })
+      });
+      if (!res.ok) return alert((await res.json()).detail);
+      currentDetail = await res.json();
+      renderDetail();
+      loadVendors();
+    }
+
+    async function finalizeAssessment(assessmentId) {
+      const res = await fetch(`/api/v1/admin/vendors/${currentVendorId}/assessments/${assessmentId}/finalize`, {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ reviewer_id: "reviewer-admin", note: "Finalized in Admin Console" })
+      });
+      if (!res.ok) return alert((await res.json()).detail);
+      currentDetail = await res.json();
+      renderDetail();
+      loadVendors();
+      alert("Assessment FINALIZED! Approved follow-up questions are now visible in the Vendor Portal.");
+    }
+
+    async function sendChat() {
+      if (!currentVendorId) return alert("Select a vendor first.");
+      const input = document.getElementById("chat-input");
+      const msg = input.value.trim();
+      if (!msg) return;
+      const log = document.getElementById("chat-log");
+      log.textContent += `\n\nReviewer: ${msg}\nADK Agent: thinking...`;
+      input.value = "";
+      const res = await fetch(`/api/v1/admin/vendors/${currentVendorId}/chat`, {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ message: msg })
+      });
+      const data = await res.json();
+      log.textContent = log.textContent.replace("ADK Agent: thinking...", `ADK Agent:\n${res.ok ? data.reply : "Error: " + data.detail}`);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    loadVendors();
+  </script>
+</body>
+</html>

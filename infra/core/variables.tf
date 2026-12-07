@@ -67,3 +67,10 @@ variable "alert_notification_channels" {
   type    = list(string)
   default = []
 }
+
+variable "db_password" {
+  description = "Cloud SQL postgres password (pass via tfvars or Secret Manager, never commit)."
+  type        = string
+  sensitive   = true
+  default     = ""
+}

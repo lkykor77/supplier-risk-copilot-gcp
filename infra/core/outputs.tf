@@ -10,6 +10,10 @@ output "vendor_portal_url" {
   value = google_cloud_run_v2_service.vendor_portal.uri
 }
 
+output "admin_console_url" {
+  value = google_cloud_run_v2_service.admin_console.uri
+}
+
 output "admin_agent_url" {
   value = google_cloud_run_v2_service.admin_agent.uri
 }

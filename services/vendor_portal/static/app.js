@@ -143,7 +143,13 @@ el("upload-form").addEventListener("submit", async (e) => {
       { method: "POST", body: formData }
     );
 
-    feedback.textContent = `Scan verdict: ${scanRes.scan.verdict} — ${scanRes.scan.detail}`;
+    let msg = `Scan verdict: ${scanRes.scan.verdict} — ${scanRes.scan.detail}`;
+    if (scanRes.assessment) {
+      msg += ` | Live Assessment Complete (${scanRes.assessment.model}): ${scanRes.assessment.findings_count} controls evaluated, Risk Score ${scanRes.assessment.overall_risk_score} (Status: UNDER_REVIEW).`;
+    } else if (scanRes.assessment_error) {
+      msg += ` | Assessment warning: ${scanRes.assessment_error}`;
+    }
+    feedback.textContent = msg;
     el("upload-form").reset();
     await loadWorkspace();
   } catch (err) {

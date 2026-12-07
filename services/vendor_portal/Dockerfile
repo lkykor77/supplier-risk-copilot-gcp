@@ -9,7 +9,8 @@ WORKDIR /app
 COPY services/vendor_portal/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY services/vendor_portal/ ./services/vendor_portal/
+COPY services/ ./services/
+COPY prompts/ ./prompts/
 
 # Least-privilege non-root container user
 RUN useradd --create-home --shell /bin/bash appuser && chown -R appuser:appuser /app

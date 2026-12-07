@@ -111,6 +111,21 @@ resource "google_storage_bucket_iam_member" "admin_gdpr_purge" {
   member = "serviceAccount:${google_service_account.components["admin_console"].email}"
 }
 
+# Least-privilege project IAM for Cloud SQL & Vertex AI EU
+resource "google_project_iam_member" "cloudsql_clients" {
+  for_each = toset(["vendor_portal", "admin_console", "admin_agent", "ingestion_worker", "assessment_worker"])
+  project  = var.project_id
+  role     = "roles/cloudsql.client"
+  member   = "serviceAccount:${google_service_account.components[each.value].email}"
+}
+
+resource "google_project_iam_member" "vertex_ai_users" {
+  for_each = toset(["vendor_portal", "admin_console", "admin_agent", "ingestion_worker", "assessment_worker"])
+  project  = var.project_id
+  role     = "roles/aiplatform.user"
+  member   = "serviceAccount:${google_service_account.components[each.value].email}"
+}
+
 # ---------------------------------------------------------------------------
 # 4. Pub/Sub Dead-Letter Queue (DLQ)
 # ---------------------------------------------------------------------------
@@ -171,10 +186,20 @@ resource "google_cloud_run_v2_service" "vendor_portal" {
 
   template {
     service_account = google_service_account.components["vendor_portal"].email
+    timeout         = "300s"
+
     scaling {
       min_instance_count = 0
       max_instance_count = var.environment == "prod" ? 10 : 2
     }
+
+    volumes {
+      name = "cloudsql"
+      cloud_sql_instance {
+        instances = [google_sql_database_instance.main.connection_name]
+      }
+    }
+
     containers {
       image = "${local.ar_prefix}/vendor-portal:${var.image_tag}"
       env {
@@ -185,9 +210,82 @@ resource "google_cloud_run_v2_service" "vendor_portal" {
         name  = "PORTAL_MODE"
         value = var.environment == "prod" ? "production" : "demo"
       }
+      env {
+        name  = "GOOGLE_CLOUD_PROJECT"
+        value = var.project_id
+      }
+      env {
+        name  = "VERTEX_EU_REGION"
+        value = var.vertex_eu_region
+      }
+      env {
+        name  = "ENABLE_INLINE_ASSESSMENT"
+        value = var.environment == "prod" ? "false" : "true"
+      }
+      env {
+        name  = "CLOUD_SQL_CONNECTION_NAME"
+        value = google_sql_database_instance.main.connection_name
+      }
+      env {
+        name  = "DB_PASSWORD"
+        value = var.db_password
+      }
+      volume_mounts {
+        name       = "cloudsql"
+        mount_path = "/cloudsql"
+      }
     }
   }
-  depends_on = [google_project_service.enabled]
+  depends_on = [google_project_service.enabled, google_project_iam_member.cloudsql_clients]
+}
+
+resource "google_cloud_run_v2_service" "admin_console" {
+  project  = var.project_id
+  name     = "admin-console"
+  location = var.region
+  ingress  = "INGRESS_TRAFFIC_ALL"
+
+  template {
+    service_account = google_service_account.components["admin_console"].email
+    timeout         = "180s"
+
+    scaling {
+      min_instance_count = 0
+      max_instance_count = var.environment == "prod" ? 5 : 2
+    }
+
+    volumes {
+      name = "cloudsql"
+      cloud_sql_instance {
+        instances = [google_sql_database_instance.main.connection_name]
+      }
+    }
+
+    containers {
+      image = "${local.ar_prefix}/admin-console:${var.image_tag}"
+      env {
+        name  = "GOOGLE_CLOUD_PROJECT"
+        value = var.project_id
+      }
+      env {
+        name  = "VERTEX_EU_REGION"
+        value = var.vertex_eu_region
+      }
+      env {
+        name  = "CLOUD_SQL_CONNECTION_NAME"
+        value = google_sql_database_instance.main.connection_name
+      }
+      env {
+        name  = "DB_PASSWORD"
+        value = var.db_password
+      }
+      volume_mounts {
+        name       = "cloudsql"
+        mount_path = "/cloudsql"
+      }
+    }
+  }
+  depends_on = [google_project_service.enabled, google_project_iam_member.cloudsql_clients]
 }
 
 resource "google_cloud_run_v2_service" "admin_agent" {

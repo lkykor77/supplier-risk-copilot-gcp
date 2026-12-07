@@ -33,6 +33,12 @@ variable "ai_assessment_kill_switch" {
   default = false
 }
 
+variable "db_password" {
+  type      = string
+  sensitive = true
+  default   = ""
+}
+
 module "core" {
   source                    = "../../core"
   project_id                = var.dev_project_id
@@ -44,6 +50,7 @@ module "core" {
   image_tag                 = var.image_tag
   model_backend             = "vertex_gemini"
   ai_assessment_kill_switch = var.ai_assessment_kill_switch
+  db_password               = var.db_password
 }
 
 module "vertex_inference" {
@@ -51,6 +58,14 @@ module "vertex_inference" {
   project_id                   = var.dev_project_id
   vertex_eu_region             = "europe-west4"
   enable_model_garden_endpoint = false # Free Trial = 0 GPU quota
+}
+
+output "vendor_portal_url" {
+  value = module.core.vendor_portal_url
+}
+
+output "admin_console_url" {
+  value = module.core.admin_console_url
 }
 
 # Optional: uncomment during live interview demo to showcase Warsaw GKE CPU serving (scale-to-0)

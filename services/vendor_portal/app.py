@@ -97,27 +97,29 @@ def _build_default_service() -> VendorPortalService:
     return VendorPortalService(repo=repo, verifier=verifier, signer=signer, scanner=HeuristicMalwareScanner())
 
 
-def _run_inline_live_assessment(
+def _prepare_inline_assessment_session(
+    app: FastAPI,
     svc: VendorPortalService,
     ctx: TenantContext,
     submission_id: str,
     doc_record: dict,
     payload: bytes,
 ) -> dict | None:
-    """In dev live-demo mode, run real PyMuPDF + SDP + Vertex AI Gemini EU assessment & persist to Cloud SQL."""
+    """Fast (< 1s) ingest stage: parse PDF/JSON, SDP redact, chunk, and create Cloud SQL assessment shell."""
     if os.getenv("ENABLE_INLINE_ASSESSMENT", "false").lower() != "true":
         return None
     project_id = os.getenv("GOOGLE_CLOUD_PROJECT", "")
     if not project_id:
         return None
 
-    from services.assessment_worker.assessor import ControlAssessor
+    from services.assessment_worker.assessor import PROMPT_VERSION, ControlAssessor
+    from services.assessment_worker.controls import DEFAULT_CONTROLS
     from services.ingestion_worker.embedder import LocalHashEmbedder
     from services.ingestion_worker.models import IndexConfig, IngestionEvent
     from services.ingestion_worker.parser import HybridDocumentParser
     from services.ingestion_worker.pipeline import IngestionPipeline
     from services.ingestion_worker.vector_store import InMemoryVersionedVectorStore
-    from services.shared.pg_store import is_postgres_configured, persist_assessment_run
+    from services.shared.pg_store import create_assessment_shell, is_postgres_configured
     from services.shared.vertex_live import build_live_assessment_provider
 
     cfg = IndexConfig(version_tag="live-v1", chunk_size_chars=600, chunk_overlap_chars=80, embedding_model="local-hash-v1", embedding_dim=128)
@@ -142,22 +144,52 @@ def _run_inline_live_assessment(
     )
 
     provider = build_live_assessment_provider(project_id=project_id)
-    assessor = ControlAssessor(store=store, embedder=embedder, provider=provider, min_similarity=0.05)
-    run = assessor.assess_submission(ctx.tenant_id, submission_id)
+    assessor = ControlAssessor(
+        store=store,
+        embedder=embedder,
+        provider=provider,
+        controls=DEFAULT_CONTROLS,
+        min_similarity=0.05,
+        max_retries=1,
+    )
 
     if is_postgres_configured():
-        persist_assessment_run(run)
+        assessment_id = create_assessment_shell(
+            tenant_id=ctx.tenant_id,
+            submission_id=submission_id,
+            model_provider=provider.provider_name,
+            model_name=provider.model_name,
+            prompt_version=PROMPT_VERSION,
+            index_version=cfg.index_version,
+        )
+    else:
+        import uuid
+
+        assessment_id = str(uuid.uuid4())
+
+    if not hasattr(app.state, "assessment_sessions"):
+        app.state.assessment_sessions = {}
+    app.state.assessment_sessions[assessment_id] = {
+        "tenant_id": ctx.tenant_id,
+        "submission_id": submission_id,
+        "doc_id": doc_record["id"],
+        "scan_detail": doc_record["scan_detail"],
+        "index_version": cfg.index_version,
+        "assessor": assessor,
+        "controls": DEFAULT_CONTROLS,
+    }
 
     svc._repo.update_document_scan(
         ctx.tenant_id, submission_id, doc_record["id"], "CLEAN", doc_record["scan_detail"], "INDEXED"
     )
-    svc._repo.update_submission_status(ctx.tenant_id, submission_id, "UNDER_REVIEW")
     return {
-        "assessment_id": run.id,
-        "model": f"{run.model_provider}/{run.model_name}",
-        "overall_risk_score": run.overall_risk_score,
-        "findings_count": len(run.findings),
-        "status": run.status,
+        "assessment_id": assessment_id,
+        "model": f"{provider.provider_name}/{provider.model_name}",
+        "total_controls": len(DEFAULT_CONTROLS),
+        "controls": [
+            {"index": i, "control_id": c.control_id, "title": c.title}
+            for i, c in enumerate(DEFAULT_CONTROLS)
+        ],
     }
 
 
@@ -233,16 +265,65 @@ def create_app(service: VendorPortalService | None = None) -> FastAPI:
             result = svc.confirm_upload_and_scan(ctx, submission_id, doc_id, payload)
             if result["scan"]["verdict"] == "CLEAN":
                 try:
-                    assessment_summary = _run_inline_live_assessment(
-                        svc, ctx, submission_id, result["document"], payload
+                    session_info = _prepare_inline_assessment_session(
+                        app, svc, ctx, submission_id, result["document"], payload
                     )
-                    if assessment_summary:
-                        result["assessment"] = assessment_summary
+                    if session_info:
+                        result["assessment_session"] = session_info
                 except Exception as exc:
                     result["assessment_error"] = str(exc)
             return result
         except NotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.post("/api/v1/submissions/{submission_id}/assessments/{assessment_id}/controls/{control_index}")
+    def evaluate_single_control(
+        submission_id: str,
+        assessment_id: str,
+        control_index: int,
+        ctx: TenantContext = Depends(get_tenant_ctx),
+    ) -> dict:
+        """Evaluate exactly 1 control per HTTP call (~12-25s) -> zero 504 timeouts & real progress %."""
+        import time
+
+        sessions = getattr(app.state, "assessment_sessions", {})
+        sess = sessions.get(assessment_id)
+        if not sess or sess["tenant_id"] != ctx.tenant_id or sess["submission_id"] != submission_id:
+            raise HTTPException(status_code=404, detail="Assessment session not found or expired.")
+
+        controls = sess["controls"]
+        if control_index < 0 or control_index >= len(controls):
+            raise HTTPException(status_code=400, detail="Invalid control_index.")
+
+        t0 = time.perf_counter()
+        control = controls[control_index]
+        finding = sess["assessor"]._assess_single_control(
+            ctx.tenant_id, submission_id, control, sess["index_version"]
+        )
+        elapsed_sec = round(time.perf_counter() - t0, 1)
+
+        from services.shared.pg_store import is_postgres_configured, upsert_single_control_finding
+
+        scores = {"overall_risk_score": finding.risk_score}
+        if is_postgres_configured():
+            scores = upsert_single_control_finding(assessment_id, ctx.tenant_id, finding)
+
+        is_last = control_index == len(controls) - 1
+        if is_last:
+            svc._repo.update_submission_status(ctx.tenant_id, submission_id, "UNDER_REVIEW")
+            sessions.pop(assessment_id, None)
+
+        return {
+            "control_index": control_index,
+            "completed": control_index + 1,
+            "total": len(controls),
+            "control_id": finding.control_id,
+            "verdict": finding.verdict,
+            "risk_score": finding.risk_score,
+            "overall_risk_score": scores["overall_risk_score"],
+            "elapsed_sec": elapsed_sec,
+            "done": is_last,
+        }
 
     @app.get("/api/v1/follow-ups")
     def list_follow_ups(ctx: TenantContext = Depends(get_tenant_ctx)) -> dict:

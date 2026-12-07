@@ -238,7 +238,7 @@ resource "google_cloud_run_v2_service" "vendor_portal" {
 
     scaling {
       min_instance_count = 0
-      max_instance_count = var.environment == "prod" ? 10 : 2
+      max_instance_count = var.environment == "prod" ? 10 : 1
     }
 
     volumes {

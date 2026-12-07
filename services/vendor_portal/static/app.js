@@ -152,25 +152,7 @@ el("upload-form").addEventListener("submit", async (e) => {
     });
 
     feedback.textContent = `Signed URL minted (${signed.document.gcs_uri}).`;
-    setProgress(35, "Step 3/4: Scanning malware & parsing PDF in Warsaw...", "0s elapsed");
-
-    // Smooth approximate progress ticker during LLM control evaluation (35% -> 95%)
-    const expectedTotalSec = 65;
-    timer = setInterval(() => {
-      const elapsedSec = Math.round((Date.now() - startedAt) / 1000);
-      const frac = Math.min(1, elapsedSec / expectedTotalSec);
-      const approxPct = 35 + frac * 60; // caps at 95% until server responds
-      const remaining = Math.max(0, expectedTotalSec - elapsedSec);
-      const stage =
-        elapsedSec < 8
-          ? "Step 3/4: Scanning malware & parsing pages (PyMuPDF)..."
-          : "Step 4/4: Evaluating 7 ISO/NIST/GDPR controls (Warsaw Gemma 3 4B)...";
-      const eta =
-        remaining > 0
-          ? `${elapsedSec}s elapsed · approx. ~${remaining}s remaining`
-          : `${elapsedSec}s elapsed · finishing final controls...`;
-      setProgress(approxPct, stage, eta);
-    }, 1000);
+    setProgress(15, "Step 3/4: Scanning malware & parsing PDF in Warsaw...", "Fast scan (< 2s)");
 
     const formData = new FormData();
     formData.append("file", file);
@@ -179,19 +161,57 @@ el("upload-form").addEventListener("submit", async (e) => {
       { method: "POST", body: formData }
     );
 
-    clearInterval(timer);
-    const totalSec = ((Date.now() - startedAt) / 1000).toFixed(1);
-
     let msg = `Scan verdict: ${scanRes.scan.verdict} — ${scanRes.scan.detail}`;
-    if (scanRes.assessment) {
-      setProgress(100, "Complete — Ready for Reviewer Approval in Admin Console", `Finished in ${totalSec}s`);
-      msg += ` | Live Assessment Complete (${scanRes.assessment.model}): ${scanRes.assessment.findings_count} controls evaluated, Risk Score ${scanRes.assessment.overall_risk_score} (Status: UNDER_REVIEW).`;
+
+    if (scanRes.assessment_session) {
+      const sess = scanRes.assessment_session;
+      const total = sess.total_controls;
+      const controlTimes = [];
+      let lastScore = 0;
+
+      for (let i = 0; i < total; i++) {
+        const ctl = sess.controls[i];
+        const basePct = 20 + (i / total) * 80;
+        const avgSec = controlTimes.length
+          ? controlTimes.reduce((a, b) => a + b, 0) / controlTimes.length
+          : 20;
+        const estRemaining = Math.round(avgSec * (total - i));
+        setProgress(
+          basePct,
+          `Evaluating ${ctl.control_id} (${i + 1}/${total}): ${ctl.title}...`,
+          `Est. ~${estRemaining}s remaining (${Math.round(avgSec)}s/control via ${sess.model})`
+        );
+
+        const ctlRes = await apiFetch(
+          `/api/v1/submissions/${sub.id}/assessments/${sess.assessment_id}/controls/${i}`,
+          { method: "POST" }
+        );
+        controlTimes.push(ctlRes.elapsed_sec || 15);
+        lastScore = ctlRes.overall_risk_score;
+
+        const donePct = 20 + ((i + 1) / total) * 80;
+        const newAvg = controlTimes.reduce((a, b) => a + b, 0) / controlTimes.length;
+        const remAfter = Math.round(newAvg * (total - i - 1));
+        feedback.textContent =
+          `${msg} | Completed ${i + 1}/${total}: ${ctlRes.control_id} → ${ctlRes.verdict} (${ctlRes.elapsed_sec}s)`;
+        setProgress(
+          donePct,
+          i + 1 < total
+            ? `Completed ${i + 1}/${total} controls (${ctlRes.control_id}: ${ctlRes.verdict})`
+            : `Complete — All ${total}/${total} controls evaluated!`,
+          i + 1 < total
+            ? `Avg ${newAvg.toFixed(1)}s/control · est. ~${remAfter}s remaining`
+            : `Finished in ${((Date.now() - startedAt) / 1000).toFixed(1)}s · Overall Risk Score: ${lastScore}`
+        );
+      }
+      msg += ` | Live Assessment Complete (${sess.model}): ${total} controls evaluated, Risk Score ${lastScore} (Status: UNDER_REVIEW — open Admin Console to review!).`;
     } else if (scanRes.assessment_error) {
-      setProgress(100, "Uploaded & Scanned (Assessment Warning)", `Finished in ${totalSec}s`);
+      setProgress(100, "Uploaded & Scanned (Assessment Warning)", "");
       msg += ` | Assessment warning: ${scanRes.assessment_error}`;
     } else {
-      setProgress(100, "Complete", `Finished in ${totalSec}s`);
+      setProgress(100, "Complete", "");
     }
+
     feedback.textContent = msg;
     el("upload-form").reset();
     await loadWorkspace();

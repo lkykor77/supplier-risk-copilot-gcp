@@ -325,6 +325,103 @@ class PostgresVendorRepository:
                 ]
 
 
+def create_assessment_shell(
+    tenant_id: str,
+    submission_id: str,
+    model_provider: str,
+    model_name: str,
+    prompt_version: str,
+    index_version: str,
+) -> str:
+    """Create an assessment record immediately (status=PENDING_REVIEW) before streaming per-control findings."""
+    assessment_id = str(uuid.uuid4())
+    with get_pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT set_config('app.current_tenant_id', %s, true)", (tenant_id,))
+            cur.execute(
+                """
+                INSERT INTO assessments
+                    (id, tenant_id, submission_id, model_provider, model_name, prompt_version,
+                     index_version, status, overall_risk_score, confirmed_gap_score, uncertainty_score)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, 'PENDING_REVIEW', 0, 0, 0)
+                """,
+                (assessment_id, tenant_id, submission_id, model_provider, model_name, prompt_version, index_version),
+            )
+    return assessment_id
+
+
+def upsert_single_control_finding(assessment_id: str, tenant_id: str, finding: ControlFinding) -> dict[str, float]:
+    """Persist one control finding to Cloud SQL and recompute assessment risk scores immediately."""
+    with get_pg_conn() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT set_config('app.current_tenant_id', %s, true)", (tenant_id,))
+            cur.execute(
+                """
+                INSERT INTO control_findings
+                    (id, assessment_id, tenant_id, control_id, iso_27001_ref, nist_csf_ref,
+                     gdpr_ref, verdict, rationale, risk_score, confidence, citations_json,
+                     suggested_follow_ups, review_status)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s)
+                ON CONFLICT (assessment_id, control_id) DO UPDATE SET
+                    verdict = EXCLUDED.verdict,
+                    rationale = EXCLUDED.rationale,
+                    risk_score = EXCLUDED.risk_score,
+                    confidence = EXCLUDED.confidence,
+                    citations_json = EXCLUDED.citations_json,
+                    suggested_follow_ups = EXCLUDED.suggested_follow_ups,
+                    updated_at = NOW()
+                """,
+                (
+                    finding.id,
+                    assessment_id,
+                    tenant_id,
+                    finding.control_id,
+                    finding.iso_27001,
+                    finding.nist_csf,
+                    finding.gdpr_article,
+                    finding.verdict,
+                    finding.rationale,
+                    finding.risk_score,
+                    finding.confidence,
+                    json.dumps([{"document": c.document, "page": c.page, "quote": c.quote} for c in finding.citations]),
+                    json.dumps(finding.suggested_follow_ups),
+                    finding.review_status,
+                ),
+            )
+            cur.execute("SELECT control_id, verdict FROM control_findings WHERE assessment_id = %s", (assessment_id,))
+            all_rows = [
+                ControlFinding(
+                    id="",
+                    control_id=r[0],
+                    iso_27001="",
+                    nist_csf="",
+                    gdpr_article="",
+                    weight=1.0,
+                    verdict=r[1],
+                    rationale="",
+                    risk_score=score_control(r[1]),
+                    citations=[],
+                    confidence=1.0,
+                    suggested_follow_ups=[],
+                )
+                for r in cur.fetchall()
+            ]
+            scores = compute_assessment_scores(all_rows)
+            cur.execute(
+                """
+                UPDATE assessments
+                SET overall_risk_score = %s, confirmed_gap_score = %s, uncertainty_score = %s
+                WHERE id = %s
+                """,
+                (scores.overall_risk_score, scores.confirmed_gap_score, scores.uncertainty_score, assessment_id),
+            )
+            return {
+                "overall_risk_score": scores.overall_risk_score,
+                "confirmed_gap_score": scores.confirmed_gap_score,
+                "uncertainty_score": scores.uncertainty_score,
+            }
+
+
 def persist_assessment_run(run: AssessmentRun) -> None:
     """Save an AssessmentRun and all its ControlFindings into Cloud SQL."""
     with get_pg_conn() as conn:

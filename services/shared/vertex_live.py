@@ -31,7 +31,7 @@ class OpenWeightCloudRunProvider:
         endpoint_url: str,
         model_name: str = "gemma3:4b",
         temperature: float = 0.0,
-        max_output_tokens: int = 1024,
+        max_output_tokens: int = 384,
         timeout_seconds: float = 180.0,
     ) -> None:
         self._endpoint_url = endpoint_url.rstrip("/")

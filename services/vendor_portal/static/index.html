@@ -53,8 +53,18 @@
             <label for="file-input">Document (PDF or JSON)</label>
             <input id="file-input" type="file" accept=".pdf,.json,application/pdf,application/json" required />
 
-            <button type="submit" class="btn-primary">Upload &amp; Scan Document</button>
+            <button type="submit" id="upload-btn" class="btn-primary">Upload &amp; Scan Document</button>
           </form>
+          <div id="progress-wrap" class="progress-wrap hidden">
+            <div class="progress-header">
+              <span id="progress-stage">Starting...</span>
+              <strong id="progress-pct">0%</strong>
+            </div>
+            <div class="progress-track">
+              <div id="progress-bar" class="progress-bar" style="width: 0%"></div>
+            </div>
+            <div id="progress-eta" class="muted" style="font-size:12px; margin-top:4px;"></div>
+          </div>
           <div id="upload-feedback" class="feedback hidden"></div>
         </div>
 

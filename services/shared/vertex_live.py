@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -73,11 +75,21 @@ class OpenWeightCloudRunProvider:
             headers=headers,
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=self._timeout_seconds) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
-        text = (body["choices"][0]["message"]["content"] or "").strip()
-        usage = body.get("usage", {})
-        return text, int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0))
+        last_exc: Exception | None = None
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=self._timeout_seconds) as resp:
+                    body = json.loads(resp.read().decode("utf-8"))
+                text = (body["choices"][0]["message"]["content"] or "").strip()
+                usage = body.get("usage", {})
+                return text, int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0))
+            except urllib.error.HTTPError as exc:
+                if exc.code in {500, 502, 503, 504} and attempt < 2:
+                    last_exc = exc
+                    time.sleep(4 * (attempt + 1))
+                    continue
+                raise
+        raise last_exc or RuntimeError("OpenWeightCloudRunProvider failed after retries.")
 
     def generate_raw(self, request: GenerationRequest) -> tuple[str, int, int]:
         return self._call_chat(request.system_prompt, request.user_prompt, json_mode=True)

@@ -197,13 +197,17 @@ resource "google_cloud_run_v2_service" "open_llm" {
 
     containers {
       image = "${local.ar_prefix}/open-llm:${var.image_tag}"
+      env {
+        name  = "OLLAMA_NUM_PARALLEL"
+        value = "1"
+      }
       ports {
         container_port = 8080
       }
       resources {
         limits = {
           cpu    = "4"
-          memory = "8Gi"
+          memory = "12Gi"
         }
         cpu_idle = false
       }

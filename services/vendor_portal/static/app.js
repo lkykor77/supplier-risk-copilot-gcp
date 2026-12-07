@@ -97,11 +97,22 @@ el("sign-out-btn").addEventListener("click", () => {
   el("auth-view").classList.remove("hidden");
 });
 
+function setProgress(pct, stageText, etaText = "") {
+  const wrap = el("progress-wrap");
+  wrap.classList.remove("hidden");
+  const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+  el("progress-bar").style.width = `${clamped}%`;
+  el("progress-pct").textContent = `${clamped}%`;
+  el("progress-stage").textContent = stageText;
+  el("progress-eta").textContent = etaText;
+}
+
 el("upload-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const feedback = el("upload-feedback");
+  const uploadBtn = el("upload-btn");
   feedback.classList.remove("hidden");
-  feedback.textContent = "Validating file and requesting tenant-scoped Signed URL...";
+  feedback.textContent = "Starting upload & assessment pipeline...";
 
   const file = el("file-input").files[0];
   if (!file) return;
@@ -110,7 +121,12 @@ el("upload-form").addEventListener("submit", async (e) => {
     return;
   }
 
+  uploadBtn.disabled = true;
+  let timer = null;
+  const startedAt = Date.now();
+
   try {
+    setProgress(10, "Step 1/4: Creating versioned submission...", "Est. ~45-75s total (CPU Gemma 3 4B)");
     const sub = await apiFetch("/api/v1/submissions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -124,6 +140,7 @@ el("upload-form").addEventListener("submit", async (e) => {
       ? "application/json"
       : "application/pdf";
 
+    setProgress(25, "Step 2/4: Minting tenant-scoped GCS V4 Signed URL...", "Enforcing 4-layer tenant isolation");
     const signed = await apiFetch(`/api/v1/submissions/${sub.id}/upload-url`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -134,7 +151,26 @@ el("upload-form").addEventListener("submit", async (e) => {
       }),
     });
 
-    feedback.textContent = `Signed URL minted (${signed.document.gcs_uri}). Running malware scan hook...`;
+    feedback.textContent = `Signed URL minted (${signed.document.gcs_uri}).`;
+    setProgress(35, "Step 3/4: Scanning malware & parsing PDF in Warsaw...", "0s elapsed");
+
+    // Smooth approximate progress ticker during LLM control evaluation (35% -> 95%)
+    const expectedTotalSec = 65;
+    timer = setInterval(() => {
+      const elapsedSec = Math.round((Date.now() - startedAt) / 1000);
+      const frac = Math.min(1, elapsedSec / expectedTotalSec);
+      const approxPct = 35 + frac * 60; // caps at 95% until server responds
+      const remaining = Math.max(0, expectedTotalSec - elapsedSec);
+      const stage =
+        elapsedSec < 8
+          ? "Step 3/4: Scanning malware & parsing pages (PyMuPDF)..."
+          : "Step 4/4: Evaluating 7 ISO/NIST/GDPR controls (Warsaw Gemma 3 4B)...";
+      const eta =
+        remaining > 0
+          ? `${elapsedSec}s elapsed · approx. ~${remaining}s remaining`
+          : `${elapsedSec}s elapsed · finishing final controls...`;
+      setProgress(approxPct, stage, eta);
+    }, 1000);
 
     const formData = new FormData();
     formData.append("file", file);
@@ -143,16 +179,27 @@ el("upload-form").addEventListener("submit", async (e) => {
       { method: "POST", body: formData }
     );
 
+    clearInterval(timer);
+    const totalSec = ((Date.now() - startedAt) / 1000).toFixed(1);
+
     let msg = `Scan verdict: ${scanRes.scan.verdict} — ${scanRes.scan.detail}`;
     if (scanRes.assessment) {
+      setProgress(100, "Complete — Ready for Reviewer Approval in Admin Console", `Finished in ${totalSec}s`);
       msg += ` | Live Assessment Complete (${scanRes.assessment.model}): ${scanRes.assessment.findings_count} controls evaluated, Risk Score ${scanRes.assessment.overall_risk_score} (Status: UNDER_REVIEW).`;
     } else if (scanRes.assessment_error) {
+      setProgress(100, "Uploaded & Scanned (Assessment Warning)", `Finished in ${totalSec}s`);
       msg += ` | Assessment warning: ${scanRes.assessment_error}`;
+    } else {
+      setProgress(100, "Complete", `Finished in ${totalSec}s`);
     }
     feedback.textContent = msg;
     el("upload-form").reset();
     await loadWorkspace();
   } catch (err) {
+    if (timer) clearInterval(timer);
+    setProgress(0, "Upload failed", err.message);
     feedback.textContent = `Upload failed: ${err.message}`;
+  } finally {
+    uploadBtn.disabled = false;
   }
 });

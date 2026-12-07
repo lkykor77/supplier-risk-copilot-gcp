@@ -184,6 +184,7 @@ def generate_chat_reply(
             endpoint_url=open_llm_url,
             model_name=os.getenv("OPEN_LLM_MODEL", "gemma3:4b"),
             temperature=0.1,
+            max_output_tokens=640,
         )
         text, _, _ = provider._call_chat(system_prompt, prompt, json_mode=False)
         return text

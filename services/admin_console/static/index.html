@@ -10,8 +10,9 @@
     body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); }
     .topbar { display:flex; justify-content:space-between; align-items:center; padding:14px 24px; background:var(--surface); border-bottom:1px solid var(--border); }
     .tag { font-size:12px; padding:2px 8px; border-radius:999px; background:#0c4a6e; color:#bae6fd; margin-left:8px; }
-    .layout { display:grid; grid-template-columns:280px 1fr 360px; gap:16px; padding:20px; min-height:calc(100vh - 58px); }
-    @media (max-width:1100px) { .layout { grid-template-columns:1fr; } }
+    .layout { display:grid; grid-template-columns:250px 1fr 480px; gap:16px; padding:20px; min-height:calc(100vh - 58px); align-items:start; }
+    .layout.chat-expanded { grid-template-columns:220px 1fr 760px; }
+    @media (max-width:1200px) { .layout, .layout.chat-expanded { grid-template-columns:1fr; } }
     .card { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:16px; }
     .vendor-btn { width:100%; text-align:left; background:#0b1220; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:10px; cursor:pointer; }
     .vendor-btn.active { border-color:var(--accent); }
@@ -29,8 +30,13 @@
     .btn-warn { background:var(--warn); color:#451a03; }
     .btn-danger { background:var(--danger); color:#fff; }
     .muted { color:var(--muted); font-size:13px; }
-    .chat-box { display:flex; flex-direction:column; height:72vh; }
-    .chat-log { flex:1; overflow-y:auto; background:#0b1220; border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:10px; white-space:pre-wrap; font-size:13px; }
+    .chat-box { display:flex; flex-direction:column; height:calc(100vh - 96px); min-height:640px; position:sticky; top:16px; }
+    .chat-log { flex:1; overflow-y:auto; background:#0b1220; border:1px solid var(--border); border-radius:8px; padding:14px; margin-bottom:10px; white-space:pre-wrap; word-break:break-word; font-size:13.5px; line-height:1.6; }
+    .chat-progress { background:#0b1220; border:1px solid var(--border); border-radius:8px; padding:10px; margin-bottom:10px; }
+    .chat-progress.hidden { display:none; }
+    .p-track { width:100%; height:8px; border-radius:999px; background:#1e293b; overflow:hidden; margin:6px 0 4px; }
+    .p-bar { height:100%; width:0%; background:linear-gradient(90deg, var(--accent), var(--ok)); transition:width 0.4s ease; }
+    .btn-ghost { background:transparent; color:var(--muted); border:1px solid var(--border); font-size:12px; padding:4px 10px; }
     textarea { width:100%; background:#0b1220; color:var(--text); border:1px solid var(--border); border-radius:6px; padding:10px; resize:vertical; }
     .kpis { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:12px 0; }
     .kpi { background:#0b1220; border:1px solid var(--border); border-radius:8px; padding:10px; text-align:center; }
@@ -54,12 +60,23 @@
     </section>
 
     <section class="card chat-box">
-      <h3 style="margin-top:0">ADK Admin Agent (Read-Only + Suggestions)</h3>
+      <div class="row" style="margin-bottom:10px">
+        <h3 style="margin:0">ADK Admin Agent (Read-Only + Suggestions)</h3>
+        <button class="btn-ghost" id="expand-chat-btn" onclick="toggleChatWidth()">Expand</button>
+      </div>
       <div id="chat-log" class="chat-log">Select a vendor, then ask questions like:
 • "Summarize NordicCloud's GDPR gaps with page citations."
 • "Draft a follow-up email for any insufficient_evidence controls."</div>
+      <div id="chat-progress" class="chat-progress hidden">
+        <div class="row" style="font-size:12px">
+          <span id="chat-stage">Querying Cloud SQL &amp; Gemma 3 4B...</span>
+          <strong id="chat-pct">0%</strong>
+        </div>
+        <div class="p-track"><div id="chat-bar" class="p-bar"></div></div>
+        <div id="chat-eta" class="muted" style="font-size:11.5px"></div>
+      </div>
       <textarea id="chat-input" rows="3" placeholder="Ask about the selected vendor..."></textarea>
-      <button class="btn-primary" style="margin-top:8px" onclick="sendChat()">Ask ADK Agent</button>
+      <button class="btn-primary" id="ask-btn" style="margin-top:8px" onclick="sendChat()">Ask ADK Agent</button>
     </section>
   </main>
 
@@ -184,21 +201,73 @@
       alert("Assessment FINALIZED! Approved follow-up questions are now visible in the Vendor Portal.");
     }
 
+    let lastChatDurationSec = 35;
+
+    function toggleChatWidth() {
+      const main = document.querySelector(".layout");
+      const btn = document.getElementById("expand-chat-btn");
+      const expanded = main.classList.toggle("chat-expanded");
+      btn.textContent = expanded ? "Shrink" : "Expand";
+    }
+
+    function setChatProgress(pct, stage, eta) {
+      const box = document.getElementById("chat-progress");
+      box.classList.remove("hidden");
+      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+      document.getElementById("chat-bar").style.width = `${clamped}%`;
+      document.getElementById("chat-pct").textContent = `${clamped}%`;
+      document.getElementById("chat-stage").textContent = stage;
+      document.getElementById("chat-eta").textContent = eta;
+    }
+
     async function sendChat() {
       if (!currentVendorId) return alert("Select a vendor first.");
       const input = document.getElementById("chat-input");
+      const askBtn = document.getElementById("ask-btn");
       const msg = input.value.trim();
       if (!msg) return;
       const log = document.getElementById("chat-log");
-      log.textContent += `\n\nReviewer: ${msg}\nADK Agent: thinking...`;
-      input.value = "";
-      const res = await fetch(`/api/v1/admin/vendors/${currentVendorId}/chat`, {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ message: msg })
-      });
-      const data = await res.json();
-      log.textContent = log.textContent.replace("ADK Agent: thinking...", `ADK Agent:\n${res.ok ? data.reply : "Error: " + data.detail}`);
+      log.textContent += `\n\nReviewer: ${msg}\nADK Agent: generating grounded answer...`;
       log.scrollTop = log.scrollHeight;
+      input.value = "";
+      askBtn.disabled = true;
+
+      const startedAt = Date.now();
+      const expectedSec = lastChatDurationSec;
+      setChatProgress(10, "Loading read-only findings from Cloud SQL...", `Est. ~${expectedSec}s (Gemma 3 4B CPU)`);
+
+      const timer = setInterval(() => {
+        const elapsed = Math.round((Date.now() - startedAt) / 1000);
+        const pct = Math.min(95, 10 + (elapsed / Math.max(expectedSec, 10)) * 85);
+        const rem = Math.max(0, expectedSec - elapsed);
+        const stage = elapsed < 6
+          ? "Loading vendor evidence & citations..."
+          : "Generating cited response (Gemma 3 4B in europe-central2)...";
+        const eta = rem > 0
+          ? `${elapsed}s elapsed · est. ~${rem}s remaining`
+          : `${elapsed}s elapsed · finishing response...`;
+        setChatProgress(pct, stage, eta);
+      }, 1000);
+
+      try {
+        const res = await fetch(`/api/v1/admin/vendors/${currentVendorId}/chat`, {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({ message: msg })
+        });
+        const data = await res.json();
+        clearInterval(timer);
+        const totalSec = ((Date.now() - startedAt) / 1000);
+        lastChatDurationSec = Math.max(15, Math.round(totalSec));
+        setChatProgress(100, "Response complete", `Answered in ${totalSec.toFixed(1)}s`);
+        log.textContent = log.textContent.replace("ADK Agent: generating grounded answer...", `ADK Agent:\n${res.ok ? data.reply : "Error: " + data.detail}`);
+        log.scrollTop = log.scrollHeight;
+      } catch (err) {
+        clearInterval(timer);
+        setChatProgress(0, "Request failed", err.message);
+        log.textContent = log.textContent.replace("ADK Agent: generating grounded answer...", `ADK Agent Error: ${err.message}`);
+      } finally {
+        askBtn.disabled = false;
+      }
     }
 
     loadVendors();

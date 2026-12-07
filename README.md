@@ -32,6 +32,14 @@ Use the included synthetic 3-page supplier packet [examples/nordiccloud_security
    - Reviewers ask the **ADK Admin Agent** to summarize gaps or draft follow-up emails — it operates read-only and returns `DRAFT_PENDING_CONFIRMATION` (`sent: false`).
    - Clicking **Finalize & Release Follow-Ups** locks the assessment and flips `approved_for_vendor = TRUE` in Cloud SQL — **only then** do approved follow-up questions appear in the supplier's Vendor Portal (and remain invisible to other tenants).
 
+### Live Cloud Run Screenshots (`europe-central2` Warsaw)
+
+#### 1. Vendor Portal — Tenant-Isolated Upload, Malware Scan & Real-Time Per-Control Progress (`100%`)
+![Live Vendor Portal on Google Cloud Run](docs/screenshots/gcp-vendor-portal.png)
+
+#### 2. Admin Review Console — Live Gemma 3 4B Verdicts, Verbatim Page Citations, HITL Controls & Grounded ADK Agent Chat
+![Live Admin Review Console on Google Cloud Run](docs/screenshots/gcp-admin-console.png)
+
 ---
 
 ## Architecture & Solution Design

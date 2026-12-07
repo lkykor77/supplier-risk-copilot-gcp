@@ -10,13 +10,13 @@ The original version ran strictly on one laptop so confidential supplier documen
 
 ## What This Project Demonstrates
 
-| Area | What Was Built & Proven |
+| Engineering Pillar | Concrete Evidence in This Repository |
 | :--- | :--- |
-| **Cloud Architecture** | Multi-service Google Cloud app in `europe-central2`: separate Cloud Run web portals, Cloud SQL PostgreSQL (`pgvector`), Cloud Storage, Cloud Build, Artifact Registry, Terraform (`dev`/`prod`), and 5 Architecture Decision Records (`adr/`) |
-| **Multi-Tenant Security** | Vendors can only ever access their own data, enforced at 4 layers (login token, API checks, private upload links, and database **Row-Level Security**), plus malware screening and sensitive-data redaction |
-| **Trustworthy AI & RAG** | Page-accurate document search (`Recall@3: 0.12 → 0.94`), automatic rejection of unverified quotes, `"insufficient evidence"` instead of guessing, rule-based risk scoring, and switchable AI models (**Google Gemma 3 4B** or **Vertex AI Gemini**) |
-| **Safe AI Agent (Google ADK)** | Reviewer assistant built with **Google Agent Development Kit** that looks up vendor evidence and drafts follow-up emails — restricted to a **read-only** database role so it can never approve verdicts or send emails on its own |
-| **Testing & Operations** | Automated GitHub Actions checks (23 unit tests + 50 search pairs + 20 agent scenarios), canary rollouts, an instant kill switch to fall back to human-only review, and a postmortem of real cloud deployment issues fixed |
+| **Python & Data Processing** | Modular Python services (`FastAPI`, `psycopg`, `PyMuPDF`), event-driven PDF/JSON ingestion, hybrid OCR, selective sensitive-data redaction, page-bounded chunking, and automated unit tests |
+| **ML Infrastructure (Deploy, Optimize & Debug)** | Live deployment of **Google Gemma 3 4B** on private IAM Cloud Run (`europe-central2`), pluggable `ModelRouter` (Cloud Run / GKE `vLLM` / Vertex AI), plus real production debugging (fixed `8Gi` KV-cache OOM, eliminated `504` timeouts via per-control streaming, cut modeled cost `-99.9%`) |
+| **Model Evaluation & Quality Gates** | Offline CI regression gate blocking merges on drops in search `Recall@3` (50 labeled pairs), exact quote verification, `insufficient_evidence` accuracy, and 20 agent scenarios — plus a **Vertex AI Gen AI Evaluation** judge adapter |
+| **Generative AI & AI Agents (Google ADK)** | Grounded RAG with fail-closed citation validation, rule-based risk scoring, and a **Google ADK** reviewer agent (5 RBAC tools, read-only database role, human-in-the-loop approval before any write or email) |
+| **GCP & Enterprise Security** | Multi-tenant Cloud Run portals, Cloud SQL PostgreSQL (`pgvector` + **Row-Level Security**), GCS Signed URLs, Cloud Build, Artifact Registry, Terraform (`dev`/`prod`), and 5 Architecture Decision Records (`adr/`) |
 
 ---
 
@@ -82,6 +82,13 @@ flowchart LR
   AC -.->|"Internal only"| ADK["Cloud Run:\nADK admin-agent\n(Read-only DB role)"]
   ADK --> SQL
 ```
+
+### Enterprise Data Cloud Scale-Up Path (200 → 10,000+ Vendors)
+For a 200-vendor portfolio MVP, Cloud Run + Cloud SQL (`pgvector`) keeps idle costs near zero. At enterprise scale, the architecture extends cleanly across Google's Data Cloud stack without rewriting core pipeline logic:
+- **BigQuery + Looker:** Stream anonymized risk scores, control-failure trends, and LLM evaluation metrics into **BigQuery** for executive risk and model-drift dashboards in **Looker**.
+- **Cloud Spanner / AlloyDB:** Upgrade from single-region Cloud SQL when global multi-region active-active tenants or >10M vector chunks require horizontal scale.
+- **Apache Spark (Dataproc Serverless):** Run distributed batch re-indexing and historical document backfills when upgrading chunking or embedding models across millions of pages.
+- **Compute Engine / GKE GPUs ([infra/gke-inference/](infra/gke-inference/)):** Flip `enable_gpu_node_pool = true` in Terraform to run high-throughput `vLLM` on L4 GPU nodes when sustained traffic justifies dedicated GPUs.
 
 ---
 

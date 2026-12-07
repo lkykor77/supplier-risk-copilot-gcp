@@ -87,7 +87,7 @@ jobs:
         run: |
           for svc in vendor_portal ingestion_worker admin_agent; do
             img_name="${svc//_/-}"
-            docker build -t "${AR_REPO}/${img_name}:${TAG}" -f "services/${svc}/Dockerfile" "services/${svc}"
+            docker build -t "${AR_REPO}/${img_name}:${TAG}" -f "services/${svc}/Dockerfile" .
             docker push "${AR_REPO}/${img_name}:${TAG}"
           done
 

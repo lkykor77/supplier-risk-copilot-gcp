@@ -182,7 +182,7 @@ resource "google_cloud_run_v2_service" "vendor_portal" {
       }
       env {
         name  = "PORTAL_MODE"
-        value = "production"
+        value = var.environment == "prod" ? "production" : "demo"
       }
     }
   }

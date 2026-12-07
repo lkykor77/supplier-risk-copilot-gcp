@@ -8,10 +8,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements.txt ./
+COPY services/admin_agent/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . ./services/admin_agent/
+COPY services/ ./services/
+COPY prompts/ ./prompts/
 
 RUN useradd --create-home --shell /bin/bash agentuser && chown -R agentuser:agentuser /app
 USER agentuser

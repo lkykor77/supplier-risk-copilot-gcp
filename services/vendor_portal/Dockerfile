@@ -6,10 +6,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements.txt ./
+COPY services/vendor_portal/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . ./services/vendor_portal/
+COPY services/vendor_portal/ ./services/vendor_portal/
 
 # Least-privilege non-root container user
 RUN useradd --create-home --shell /bin/bash appuser && chown -R appuser:appuser /app

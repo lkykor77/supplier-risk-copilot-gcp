@@ -5,10 +5,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements.txt ./
+COPY services/ingestion_worker/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . ./services/ingestion_worker/
+COPY services/ ./services/
+COPY prompts/ ./prompts/
 
 RUN useradd --create-home --shell /bin/bash worker && chown -R worker:worker /app
 USER worker

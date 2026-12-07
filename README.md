@@ -59,10 +59,13 @@ Using the sample 3-page supplier packet [examples/nordiccloud_security_packet_20
 
 ### Live Cloud Run Screenshots (`europe-central2`)
 
-#### 1. Vendor Portal — Isolated Upload, Malware Check & Live Per-Control Progress (`100%`)
+#### 1. Invite-Only Vendor Sign-In — Tenant-Scoped Access Gate
+![Invite-Only Vendor Sign-In on Google Cloud Run](docs/screenshots/gcp-vendor-signin.jpg)
+
+#### 2. Vendor Portal — Isolated Upload, Malware Check & Live Per-Control Progress (`100%`)
 ![Live Vendor Portal on Google Cloud Run](docs/screenshots/gcp-vendor-portal.png)
 
-#### 2. Admin Review Console — Live Gemma 3 4B Verdicts, Exact Page Citations, Human Approval & AI Assistant
+#### 3. Admin Review Console — Live Gemma 3 4B Verdicts, Exact Page Citations, Human Approval & AI Assistant
 ![Live Admin Review Console on Google Cloud Run](docs/screenshots/gcp-admin-console.png)
 
 ---

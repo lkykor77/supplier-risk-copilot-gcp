@@ -28,7 +28,7 @@ To stay within Free Trial constraints and make interactive live demos fast to in
 
 ```mermaid
 flowchart LR
-  V["Vendor Browser"] -->|"1. Sign in & upload"| VP["Cloud Run:\nvendor-portal\n(Scan, Parse & Redact)"]
+  V["Vendor Browser"] -->|"1. Sign in & upload"| VP["Cloud Run:\nvendor-portal\n(Validate, Parse & Redact)"]
   VP -.-> GCS[("Cloud Storage 🔒\neurope-central2")]
   VP -->|"2. 1 control/request\n(Private IAM OIDC)"| LLM["Private Cloud Run:\nopen-llm (Gemma 3 4B)\n12Gi / scale-to-0 / europe-central2"]
   VP -.->|"Prod target (ADR-0003)"| VTX["Vertex AI (EU)\nGemini Flash + Embeddings"]
@@ -134,7 +134,7 @@ For a 200-vendor MVP, Cloud Run + Cloud SQL (`pgvector`) keeps idle costs minima
 | [infra/](infra/) | [core/](infra/core/) · [environments/dev/](infra/environments/dev/) · [environments/prod/](infra/environments/prod/) · [gke-inference/](infra/gke-inference/) · [vertex-inference/](infra/vertex-inference/) |
 | [adr/](adr/) | [0001 Compute & Auth](adr/0001-hybrid-compute-and-auth.md) · [0002 Cloud SQL pgvector + RLS](adr/0002-cloud-sql-pgvector-with-rls.md) · [0003 Hybrid Model Serving](adr/0003-hybrid-model-serving-vertex-and-gke.md) · [0004 Event-Driven Ingestion & Hybrid OCR](adr/0004-event-driven-ingestion-and-hybrid-ocr.md) · [0005 ADK Agent on Cloud Run](adr/0005-adk-agent-on-cloud-run.md) |
 | [docs/](docs/) | [scoping.md](docs/scoping.md) · [architecture-options.md](docs/architecture-options.md) · [architecture.md](docs/architecture.md) · [security-and-privacy-review.md](docs/security-and-privacy-review.md) · [evaluation-and-observability.md](docs/evaluation-and-observability.md) · [delivery-and-runbook.md](docs/delivery-and-runbook.md) · [deployment-lessons-learned.md](docs/deployment-lessons-learned.md) · [demo-script.md](docs/demo-script.md) · [interview-defense.md](docs/interview-defense.md) |
-| [evals/](evals/) | [run_ci_eval.py](evals/run_ci_eval.py) · [benchmark_before_after.py](evals/benchmark_before_after.py) · [vertex_judge.py](evals/vertex_judge.py) · [fictional_suppliers.py](evals/datasets/fictional_suppliers.py) |
+| [evals/](evals/) | [run_ci_eval.py](evals/run_ci_eval.py) · [benchmark_before_after.py](evals/benchmark_before_after.py) · [live_eval_gold.py](evals/datasets/live_eval_gold.py) · [vertex_judge.py](evals/vertex_judge.py) · [fictional_suppliers.py](evals/datasets/fictional_suppliers.py) |
 | [legacy/](legacy/) | Original local-only prototype files archived cleanly out of the repo root |
 
 ---
@@ -145,7 +145,7 @@ For a 200-vendor MVP, Cloud Run + Cloud SQL (`pgvector`) keeps idle costs minima
 # 1. Run all 30 cloud-service, security, auth, citation, RBAC, kill-switch & eval unit tests
 python -m unittest discover -s tests -v
 
-# 2. Run the offline CI regression gate (50 retrieval pairs + grounding + 20 agent scenarios)
+# 2. Run the offline deterministic pipeline gate (mock LLM & hash embeddings, $0 API cost)
 python -m evals.run_ci_eval
 
 # 3. Run the Before vs. After benchmark

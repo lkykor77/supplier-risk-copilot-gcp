@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import json
 import unittest
 
 from services.admin_agent.agent import load_admin_agent_instruction
+from services.admin_agent.runtime import run_tool_calling_agent
 from services.admin_agent.tools import (
     AccessDeniedError,
     AdminAccessContext,
     AdminAgentToolkit,
     AdminReadOnlyDataPlane,
 )
+from services.model_router.interface import GenerationRequest
+from services.model_router.providers import MockModelProvider
 from services.assessment_worker.models import AssessmentRun, Citation, ControlFinding
 from services.ingestion_worker.embedder import LocalHashEmbedder
 from services.ingestion_worker.models import IndexConfig, IngestionEvent, ParsedPage
@@ -199,6 +203,62 @@ class AdminAgentToolkitTests(unittest.TestCase):
         prompt = load_admin_agent_instruction()
         self.assertIn("NEVER invent controls", prompt)
         self.assertIn("READ-ONLY + SUGGESTION-ONLY", prompt)
+
+    def test_end_to_end_agent_loop_invokes_tools_and_enforces_rbac_denial(self) -> None:
+        # 1. Authorized admin: LLM calls get_vendor_findings -> draft_followup_email -> final_answer
+        step = {"n": 0}
+
+        def admin_llm(req: GenerationRequest) -> str:
+            step["n"] += 1
+            if step["n"] == 1:
+                return json.dumps({"action": "call_tool", "tool": "get_vendor_findings", "args": {"vendor_id": VENDOR_A}})
+            if step["n"] == 2:
+                return json.dumps(
+                    {
+                        "action": "call_tool",
+                        "tool": "draft_followup_email",
+                        "args": {"vendor_id": VENDOR_A, "finding_ids": ["find-a-1"]},
+                    }
+                )
+            return json.dumps(
+                {
+                    "action": "final_answer",
+                    "answer": "Drafted follow-up for [CTL-07] (GDPR Art. 28). Status: DRAFT_PENDING_CONFIRMATION.",
+                }
+            )
+
+        admin_tk = AdminAgentToolkit(self.data_plane, AdminAccessContext(actor_id="admin-kate", role="admin"))
+        res = run_tool_calling_agent(
+            toolkit=admin_tk,
+            provider=MockModelProvider(responder=admin_llm),
+            message="Draft a follow-up email for NordicCloud's GDPR gap.",
+            vendor_id=VENDOR_A,
+        )
+        self.assertEqual([c["tool"] for c in res.tool_calls], ["get_vendor_findings", "draft_followup_email"])
+        self.assertTrue(all(c["status"] == "ok" for c in res.tool_calls))
+        self.assertIn("CTL-07", res.answer)
+
+        # 2. Scoped reviewer asking about unauthorized Vendor B: tool call is denied by RBAC
+        r_step = {"n": 0}
+
+        def scoped_llm(req: GenerationRequest) -> str:
+            r_step["n"] += 1
+            if r_step["n"] == 1:
+                return json.dumps({"action": "call_tool", "tool": "get_vendor_findings", "args": {"vendor_id": VENDOR_B}})
+            return json.dumps({"action": "final_answer", "answer": "Access denied for requested vendor."})
+
+        scoped_tk = AdminAgentToolkit(
+            self.data_plane,
+            AdminAccessContext(actor_id="rev-tom", role="reviewer", allowed_vendor_ids=frozenset({VENDOR_A})),
+        )
+        denied_res = run_tool_calling_agent(
+            toolkit=scoped_tk,
+            provider=MockModelProvider(responder=scoped_llm),
+            message="Show BalticPay findings.",
+            vendor_id=VENDOR_B,
+        )
+        self.assertEqual(denied_res.tool_calls[0]["status"], "denied")
+        self.assertIn("Access denied", denied_res.answer)
 
 
 if __name__ == "__main__":

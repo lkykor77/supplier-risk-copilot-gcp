@@ -16,9 +16,10 @@ def load_admin_agent_instruction() -> str:
 
 
 def build_adk_admin_agent(
-    data_plane: AdminReadOnlyDataPlane,
+    data_plane: AdminReadOnlyDataPlane | None,
     ctx: AdminAccessContext,
     model_name: str | None = None,
+    toolkit: Any = None,
 ) -> Any:
     """Construct a Google ADK LlmAgent with the 5 RBAC-bound tools.
 
@@ -27,7 +28,7 @@ def build_adk_admin_agent(
     """
     from google.adk.agents import LlmAgent  # type: ignore[import-not-found]
 
-    toolkit = AdminAgentToolkit(data_plane=data_plane, ctx=ctx)
+    tk = toolkit or AdminAgentToolkit(data_plane=data_plane, ctx=ctx)  # type: ignore[arg-type]
     selected_model = model_name or os.getenv("ADK_MODEL", "gemini-2.5-flash")
 
     return LlmAgent(
@@ -40,10 +41,10 @@ def build_adk_admin_agent(
         ),
         instruction=load_admin_agent_instruction(),
         tools=[
-            toolkit.search_vendor_documents,
-            toolkit.get_vendor_findings,
-            toolkit.get_document_page,
-            toolkit.list_open_followups,
-            toolkit.draft_followup_email,
+            tk.search_vendor_documents,
+            tk.get_vendor_findings,
+            tk.get_document_page,
+            tk.list_open_followups,
+            tk.draft_followup_email,
         ],
     )

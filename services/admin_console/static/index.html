@@ -280,7 +280,9 @@
         const totalSec = ((Date.now() - startedAt) / 1000);
         lastChatDurationSec = Math.max(15, Math.round(totalSec));
         setChatProgress(100, "Response complete", `Answered in ${totalSec.toFixed(1)}s`);
-        log.textContent = log.textContent.replace("ADK Agent: generating grounded answer...", `ADK Agent:\n${res.ok ? data.reply : "Error: " + data.detail}`);
+        const tools = (data.tool_calls || []).map(t => `${t.tool}(${t.status})`).join(", ");
+        const toolLine = tools ? `[Tools invoked: ${tools}]\n` : "";
+        log.textContent = log.textContent.replace("ADK Agent: generating grounded answer...", `ADK Agent:\n${res.ok ? toolLine + data.reply : "Error: " + data.detail}`);
         log.scrollTop = log.scrollHeight;
       } catch (err) {
         clearInterval(timer);

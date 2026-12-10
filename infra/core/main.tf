@@ -216,9 +216,9 @@ resource "google_cloud_run_v2_service" "open_llm" {
   depends_on = [google_project_service.enabled]
 }
 
-# Only vendor-portal and admin-console SAs can invoke open-llm (zero public access)
+# Only vendor-portal, admin-console, and admin-agent SAs can invoke open-llm (zero public access)
 resource "google_cloud_run_v2_service_iam_member" "open_llm_invokers" {
-  for_each = toset(["vendor_portal", "admin_console"])
+  for_each = toset(["vendor_portal", "admin_console", "admin_agent"])
   project  = var.project_id
   location = var.region
   name     = google_cloud_run_v2_service.open_llm.name
@@ -343,6 +343,10 @@ resource "google_cloud_run_v2_service" "admin_console" {
         name  = "OPEN_LLM_MODEL"
         value = "gemma3:4b"
       }
+      env {
+        name  = "ADMIN_AGENT_URL"
+        value = google_cloud_run_v2_service.admin_agent.uri
+      }
       volume_mounts {
         name       = "cloudsql"
         mount_path = "/cloudsql"
@@ -356,14 +360,24 @@ resource "google_cloud_run_v2_service" "admin_agent" {
   project  = var.project_id
   name     = "admin-agent"
   location = var.region
-  ingress  = "INGRESS_TRAFFIC_INTERNAL_ONLY"
+  ingress  = var.environment == "prod" ? "INGRESS_TRAFFIC_INTERNAL_ONLY" : "INGRESS_TRAFFIC_ALL"
 
   template {
     service_account = google_service_account.components["admin_agent"].email
+    timeout         = "180s"
+
     scaling {
       min_instance_count = 0
       max_instance_count = var.environment == "prod" ? 5 : 2
     }
+
+    volumes {
+      name = "cloudsql"
+      cloud_sql_instance {
+        instances = [google_sql_database_instance.main.connection_name]
+      }
+    }
+
     containers {
       image = "${local.ar_prefix}/admin-agent:${var.image_tag}"
       env {
@@ -378,9 +392,33 @@ resource "google_cloud_run_v2_service" "admin_agent" {
         name  = "AI_ASSESSMENT_KILL_SWITCH"
         value = tostring(var.ai_assessment_kill_switch)
       }
+      env {
+        name  = "CLOUD_SQL_CONNECTION_NAME"
+        value = google_sql_database_instance.main.connection_name
+      }
+      env {
+        name  = "ADK_DB_USER"
+        value = "adk_readonly_role"
+      }
+      env {
+        name  = "DB_PASSWORD"
+        value = var.db_password
+      }
+      env {
+        name  = "OPEN_LLM_URL"
+        value = google_cloud_run_v2_service.open_llm.uri
+      }
+      env {
+        name  = "OPEN_LLM_MODEL"
+        value = "gemma3:4b"
+      }
+      volume_mounts {
+        name       = "cloudsql"
+        mount_path = "/cloudsql"
+      }
     }
   }
-  depends_on = [google_project_service.enabled]
+  depends_on = [google_project_service.enabled, google_project_iam_member.cloudsql_clients]
 }
 
 # Only admin-console SA can invoke internal admin-agent

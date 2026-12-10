@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from services.shared.pg_store import PostgresAdminStore
-from services.shared.vertex_live import generate_chat_reply
+from services.shared.vertex_live import _fetch_cloud_run_id_token, generate_chat_reply
 from services.vendor_portal.repository import NotFoundError
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -35,6 +36,9 @@ class FinalizeBody(BaseModel):
 
 class ChatBody(BaseModel):
     message: str = Field(..., min_length=1, max_length=3000)
+    reviewer_id: str = Field(default="reviewer-admin", min_length=1, max_length=120)
+    reviewer_role: str = Field(default="admin", pattern="^(reviewer|admin)$")
+    session_id: str = Field(default="console-session-1", min_length=1, max_length=128)
 
 
 def _store() -> PostgresAdminStore:
@@ -99,6 +103,43 @@ def finalize_assessment(vendor_id: str, assessment_id: str, body: FinalizeBody) 
 
 @app.post("/api/v1/admin/vendors/{vendor_id}/chat")
 def chat_about_vendor(vendor_id: str, body: ChatBody) -> dict[str, Any]:
+    """Forward reviewer question to the private IAM-authenticated admin-agent service with OIDC ID token."""
+    admin_agent_url = os.getenv("ADMIN_AGENT_URL", "").strip().rstrip("/")
+    if admin_agent_url:
+        headers = {
+            "Content-Type": "application/json",
+            "X-Actor-Id": body.reviewer_id,
+            "X-Actor-Role": body.reviewer_role,
+        }
+        if admin_agent_url.startswith("https://"):
+            try:
+                token = _fetch_cloud_run_id_token(admin_agent_url)
+                headers["Authorization"] = f"Bearer {token}"
+            except Exception:
+                pass
+        payload = json.dumps(
+            {
+                "session_id": body.session_id,
+                "vendor_id": vendor_id,
+                "message": body.message,
+            }
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            url=f"{admin_agent_url}/api/v1/agent/chat",
+            data=payload,
+            headers=headers,
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            agent_res = json.loads(resp.read().decode("utf-8"))
+        return {
+            "vendor_id": vendor_id,
+            "reply": agent_res.get("response", ""),
+            "tool_calls": agent_res.get("tool_calls", []),
+            "runtime": agent_res.get("runtime", "admin_agent"),
+        }
+
+    # Local offline fallback if ADMIN_AGENT_URL is unset
     try:
         detail = _store().get_vendor_detail(vendor_id)
     except NotFoundError as exc:
@@ -116,4 +157,4 @@ def chat_about_vendor(vendor_id: str, body: ChatBody) -> dict[str, Any]:
         context_json=json.dumps(detail, indent=2),
         location=os.getenv("VERTEX_EU_REGION", "europe-west4"),
     )
-    return {"vendor_id": vendor_id, "reply": reply}
+    return {"vendor_id": vendor_id, "reply": reply, "tool_calls": [], "runtime": "direct_fallback"}

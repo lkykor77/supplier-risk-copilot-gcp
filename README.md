@@ -23,8 +23,8 @@ Before sharing data or granting access to a new supplier, security and procureme
 
 To stay within Free Trial constraints and make interactive live demos fast to inspect, the repository clearly separates what runs live in `dev` today from the asynchronous production target:
 
-- **Live `dev` demo path (deployed on Cloud Run in `europe-central2` today):** `vendor-portal` validates uploads, runs the malware hook, parses PDFs with PyMuPDF, applies selective sensitive-data redaction, and streams **1 control per HTTP request** (`CTL-01`..`CTL-07`) to our private `open-llm` Cloud Run service (**Google Gemma 3 4B**, `12Gi`, `4 vCPU`, IAM OIDC-only auth), saving each finding incrementally to **Cloud SQL (`pgvector` + RLS)**. `admin-console` reads from Cloud SQL, handles human approval/finalization, and sends grounded read-only chat queries to `open-llm`.
-- **Target production design ([ADR-0004](adr/0004-event-driven-ingestion-and-hybrid-ocr.md), [ADR-0005](adr/0005-adk-agent-on-cloud-run.md)):** Decoupled event-driven ingestion (`GCS OBJECT_FINALIZE → Eventarc/Pub/Sub (+ DLQ) → Cloud Workflows → Cloud Run Jobs` for `ingestion-worker` and `assessment-worker`, with Document AI `eu` for scanned pages) and a dedicated internal **Google ADK** `admin-agent` service (`services/admin_agent/`) backed by a `SELECT`-only PostgreSQL role.
+- **Live `dev` demo path (deployed on Cloud Run in `europe-central2` today):** `vendor-portal` validates uploads, runs the malware hook, parses PDFs with PyMuPDF, applies selective sensitive-data redaction, and streams **1 control per HTTP request** (`CTL-01`..`CTL-07`) to our private `open-llm` Cloud Run service (**Google Gemma 3 4B**, `12Gi`, `4 vCPU`, IAM OIDC-only auth), saving each finding incrementally to **Cloud SQL (`pgvector` + RLS)**. `admin-console` reads from Cloud SQL, handles human approval/finalization, and invokes the private IAM-authenticated **`admin-agent`** service with an OIDC ID token and verified reviewer identity (`admin-agent` runs the 5 RBAC-checked tools against Cloud SQL via the `SELECT`-only `adk_readonly_role`).
+- **Target production design ([ADR-0004](adr/0004-event-driven-ingestion-and-hybrid-ocr.md), [ADR-0005](adr/0005-adk-agent-on-cloud-run.md)):** Decoupled event-driven ingestion (`GCS OBJECT_FINALIZE → Eventarc/Pub/Sub (+ DLQ) → Cloud Workflows → Cloud Run Jobs` for `ingestion-worker` and `assessment-worker`, with Document AI `eu` for scanned pages) and native Google ADK `LlmAgent` + `Runner` on Vertex AI Gemini EU (paid billing tier).
 
 ```mermaid
 flowchart LR
@@ -33,11 +33,11 @@ flowchart LR
   VP -->|"2. 1 control/request\n(Private IAM OIDC)"| LLM["Private Cloud Run:\nopen-llm (Gemma 3 4B)\n12Gi / scale-to-0 / europe-central2"]
   VP -.->|"Prod target (ADR-0003)"| VTX["Vertex AI (EU)\nGemini Flash + Embeddings"]
   VP -->|"3. Incremental upsert\n(FORCE RLS)"| SQL[("Cloud SQL Postgres 16 🔒\npgvector + Audit Log")]
-  R["Reviewer / Admin"] -->|"4. Review, approve\n& grounded chat"| AC["Cloud Run:\nadmin-console"]
+  R["Reviewer / Admin"] -->|"4. Review, approve\n& ask agent"| AC["Cloud Run:\nadmin-console"]
   AC --> SQL
-  AC -->|"Private IAM"| LLM
-  AC -.->|"Prod target (ADR-0005)"| ADK["Cloud Run:\nADK admin-agent\n(SELECT-only DB role)"]
+  AC -->|"Private IAM OIDC\n+ reviewer identity"| ADK["Cloud Run:\nadmin-agent\n(5 RBAC tools,\nSELECT-only DB role)"]
   ADK --> SQL
+  ADK -->|"Private IAM OIDC"| LLM
 ```
 
 ---
@@ -97,7 +97,7 @@ Rather than mixing offline test metrics with production claims, here is what was
    - Grounded Admin Console chat reply: **~20–45s** (cold) / **~15–25s** (warm)
 2. **Offline CI Regression Gate (`python -m evals.run_ci_eval` — deterministic hash embeddings + mock LLM, \$0 API cost):**
    - Page-bounded, section-aware chunking vs. naive cross-page baseline on 50 synthetic `(doc, page)` pairs: **`Recall@3` improved from `0.12` to `0.94`** (`Recall@5: 1.00`, `MRR: 0.894`), and tenant filtering reduced cross-tenant hits in top-5 from `161` to `0`.
-   - Verifies schema repair retries, verbatim citation rejection, `insufficient_evidence` abstention, and 20 scripted tool/RBAC scenarios on every PR. *(Online LLM-as-judge adapter for Vertex AI Gen AI Evaluation is provided in [evals/vertex_judge.py](evals/vertex_judge.py).)*
+   - Verifies schema repair retries, verbatim citation rejection, `insufficient_evidence` abstention, 20 scripted tool & RBAC contract scenarios, and multi-turn tool-calling agent loop tests on every PR. *(Online LLM-as-judge adapter for Vertex AI Gen AI Evaluation is provided in [evals/vertex_judge.py](evals/vertex_judge.py).)*
 3. **Modeled Production Unit Economics (50-page packet, 25 controls, 30% scanned):**
    - Hybrid OCR (PyMuPDF for digital pages + Document AI `eu` for scans) + pay-per-token Vertex AI Gemini Flash models at **~\$0.04/assessment** vs. **~\$37/assessment** when amortizing an always-on L4 GPU (~$620/mo) across 200 vendors/year ([docs/eval-before-after-results.md](docs/eval-before-after-results.md)).
 

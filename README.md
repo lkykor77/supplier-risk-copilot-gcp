@@ -95,10 +95,14 @@ Rather than mixing offline test metrics with production claims, here is what was
    - Per-control structured JSON evaluation: **~15–30s / control**
    - Full 7-control vendor packet (`nordiccloud_security_packet_2026.pdf`): **~2–3 minutes** (streamed 1 control/request)
    - Grounded Admin Console chat reply: **~20–45s** (cold) / **~15–25s** (warm)
-2. **Offline CI Regression Gate (`python -m evals.run_ci_eval` — deterministic hash embeddings + mock LLM, \$0 API cost):**
-   - Page-bounded, section-aware chunking vs. naive cross-page baseline on 50 synthetic `(doc, page)` pairs: **`Recall@3` improved from `0.12` to `0.94`** (`Recall@5: 1.00`, `MRR: 0.894`), and tenant filtering reduced cross-tenant hits in top-5 from `161` to `0`.
-   - Verifies schema repair retries, verbatim citation rejection, `insufficient_evidence` abstention, 20 scripted tool & RBAC contract scenarios, and multi-turn tool-calling agent loop tests on every PR. *(Online LLM-as-judge adapter for Vertex AI Gen AI Evaluation is provided in [evals/vertex_judge.py](evals/vertex_judge.py).)*
-3. **Modeled Production Unit Economics (50-page packet, 25 controls, 30% scanned):**
+2. **Deterministic Pipeline Gate (`python -m evals.run_ci_eval` — mock LLM & hash embeddings, \$0 API cost):**
+   - Fair chunking comparison on 50 synthetic `(doc, page)` pairs (tenant isolation enabled on both): fixed-window cross-page chunking achieved `Recall@3 = 0.24`, while page-bounded, section-aware chunking achieved **`Recall@3 = 0.94`** (`Recall@5 = 1.00`, `MRR = 0.894`).
+   - Verifies schema repair retries, verbatim citation rejection, `insufficient_evidence` abstention, 20 scripted tool & RBAC contract checks, and multi-turn tool-calling agent loop tests on every PR.
+3. **Live Real-Model Evaluation (`--live` mode on 21 human-labeled cases, 3 vendors × 7 controls, including hidden prompt injection):**
+   - Run against local Ollama (`gemma3:4b`) or deployed Cloud Run `open-llm` (`gcloud run services proxy open-llm --region europe-central2 --port 11434`):
+     `python -m evals.run_ci_eval --live --model gemma3:4b --runs 3 --out reports/live_eval_report.json`
+   - Reports verdict accuracy, 4×4 confusion matrix, citation-validator rejection/retry rates, abstention precision/recall, prompt-injection resistance, per-control `p50`/`p95` latency, and 3-run stability at `temperature = 0`. *(Online Vertex AI Gen AI Evaluation judge adapter is in [evals/vertex_judge.py](evals/vertex_judge.py).)*
+4. **Modeled Production Unit Economics (50-page packet, 25 controls, 30% scanned):**
    - Hybrid OCR (PyMuPDF for digital pages + Document AI `eu` for scans) + pay-per-token Vertex AI Gemini Flash models at **~\$0.04/assessment** vs. **~\$37/assessment** when amortizing an always-on L4 GPU (~$620/mo) across 200 vendors/year ([docs/eval-before-after-results.md](docs/eval-before-after-results.md)).
 
 ---

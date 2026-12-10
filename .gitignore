@@ -12,3 +12,5 @@ intake/
 node_modules/
 .*-key
 /rag/
+
+*.zip

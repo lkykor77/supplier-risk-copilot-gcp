@@ -6,6 +6,7 @@ docs/
 adr/
 tests/
 examples/
+legacy/
 reports/
 showcase/
 review_ui/

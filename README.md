@@ -46,7 +46,7 @@ flowchart LR
 
 Using the synthetic 3-page supplier packet [examples/nordiccloud_security_packet_2026.pdf](examples/nordiccloud_security_packet_2026.pdf) (2.8 KB):
 
-1. **Invite-Only Vendor Sign-In:** Supplier signs in (`demo-nordiccloud-token` or `demo-balticpay-token`). `tenant_id` is read strictly from the verified token — never from URLs or request bodies.
+1. **Invite-Only Vendor Sign-In:** Supplier signs in with a tenant-scoped Bearer token (Identity Platform JWT in `prod`, or a rotated private token in `dev`). `tenant_id` is read strictly from the verified token — never from URLs or request bodies. **Access control note:** Live Cloud Run services are kept **private behind GCP IAM** (no `allUsers` public invoker, and static demo tokens are disabled automatically when `K_SERVICE` is present) so no one on the public internet can upload files or trigger inference on Free Trial credits. Live walkthroughs are shown via the screenshots below or opened privately via `gcloud run services proxy`.
 2. **Validation, Malware Hook & Fast Parse (< 1s):** Checks file type (`.pdf`/`.json`) and size (≤ 25 MB), mints a tenant-prefixed GCS Signed URL, screens for EICAR signatures and active PDF scripts (`/JavaScript`, `/OpenAction`), parses pages via PyMuPDF, redacts secrets/personal emails while preserving `security@` and `dpo@`, and chunks pages without crossing page boundaries.
 3. **Control-by-Control Evaluation with Live `%` & ETA:** Evaluates 7 ISO 27001 / NIST CSF / GDPR controls one per request against private **Gemma 3 4B**, rejecting any finding without a verbatim matching quote from the PDF and marking missing controls `insufficient_evidence` instead of guessing.
 4. **Human Review, Audit Log & Grounded Assistant (Admin Console):** Reviewers see rule-based scores separating **Confirmed Gaps** from **Uncertainty**, verify exact page quotes, **Approve / Edit / Reject** (logged to immutable `review_audit_log`), ask the read-only assistant for cited gap summaries or draft follow-up emails, and click **Finalize & Release Follow-Ups** — which only then makes approved follow-ups visible in the Vendor Portal.
@@ -142,7 +142,7 @@ For a 200-vendor MVP, Cloud Run + Cloud SQL (`pgvector`) keeps idle costs minima
 ## Quick Local Verification (No GCP Account Needed)
 
 ```bash
-# 1. Run all 29 cloud-service, security, auth, citation, RBAC, kill-switch & eval unit tests
+# 1. Run all 30 cloud-service, security, auth, citation, RBAC, kill-switch & eval unit tests
 python -m unittest discover -s tests -v
 
 # 2. Run the offline CI regression gate (50 retrieval pairs + grounding + 20 agent scenarios)
@@ -150,4 +150,8 @@ python -m evals.run_ci_eval
 
 # 3. Run the Before vs. After benchmark
 python -m evals.benchmark_before_after
+
+# 4. (Optional) Launch the Vendor Portal or Admin Console locally on localhost (offline demo mode)
+uvicorn services.vendor_portal.app:app --port 8080
+uvicorn services.admin_console.app:app --port 8081
 ```

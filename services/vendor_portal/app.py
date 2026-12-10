@@ -76,8 +76,28 @@ def _build_default_service() -> VendorPortalService:
             service_account_email=os.getenv("SIGNER_SERVICE_ACCOUNT"),
         )
     else:
-        verifier = LocalDemoTokenVerifier(
-            {
+        token_claims: dict[str, dict] = {}
+        nordic_tok = os.getenv("VENDOR_DEMO_NORDIC_TOKEN", "").strip()
+        baltic_tok = os.getenv("VENDOR_DEMO_BALTIC_TOKEN", "").strip()
+        if nordic_tok:
+            token_claims[nordic_tok] = {
+                "uid": "usr-nc-1",
+                "email": "ciso@nordiccloud.eu",
+                "tenant_id": "11111111-1111-1111-1111-111111111111",
+                "role": "vendor",
+            }
+        if baltic_tok:
+            token_claims[baltic_tok] = {
+                "uid": "usr-bp-1",
+                "email": "sec@balticpay.eu",
+                "tenant_id": "22222222-2222-2222-2222-222222222222",
+                "role": "vendor",
+            }
+        # Never expose hardcoded static demo tokens on Cloud Run unless explicitly opted in.
+        is_cloud_run = bool(os.getenv("K_SERVICE"))
+        allow_static = os.getenv("ALLOW_STATIC_DEMO_TOKENS", "false").lower() == "true"
+        if not token_claims and (not is_cloud_run or allow_static):
+            token_claims = {
                 "demo-nordiccloud-token": {
                     "uid": "usr-nc-1",
                     "email": "ciso@nordiccloud.eu",
@@ -91,7 +111,7 @@ def _build_default_service() -> VendorPortalService:
                     "role": "vendor",
                 },
             }
-        )
+        verifier = LocalDemoTokenVerifier(token_claims)
         signer = MockSignedUrlSigner(bucket_name=os.getenv("RAW_DOCS_BUCKET", "supplier-risk-raw-docs-eu-central2"))
 
     return VendorPortalService(repo=repo, verifier=verifier, signer=signer, scanner=HeuristicMalwareScanner())

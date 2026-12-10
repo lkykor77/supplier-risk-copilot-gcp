@@ -27,8 +27,8 @@
         Sign in with your Identity Platform token to access your isolated tenant workspace.
         All uploads are encrypted in <code>europe-central2</code> and strictly scoped to your organization.
       </p>
-      <label for="token-input">Bearer Token (Demo: <code>demo-nordiccloud-token</code> or <code>demo-balticpay-token</code>)</label>
-      <input id="token-input" type="text" value="demo-nordiccloud-token" autocomplete="off" />
+      <label for="token-input">Bearer Token (Identity Platform JWT, or local dev token)</label>
+      <input id="token-input" type="password" placeholder="Enter your bearer token" autocomplete="off" />
       <button id="sign-in-btn" class="btn-primary">Sign In to Workspace</button>
       <p id="auth-error" class="error hidden"></p>
     </section>

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import unittest
+from unittest.mock import patch
 
 from services.admin_console.auth import (
     AdminAuthError,
@@ -49,6 +51,23 @@ class AdminConsoleAuthTests(unittest.TestCase):
         iap = IapAdminAuthenticator("/projects/123/global/backendServices/456")
         with self.assertRaises(AdminAuthError):
             iap.authenticate(None, iap_jwt_header=None)
+
+    def test_cloud_run_rejects_static_demo_tokens_unless_rotated_via_env(self) -> None:
+        with patch.dict(os.environ, {"K_SERVICE": "admin-console"}, clear=True):
+            cloud_auth = DemoAdminAuthenticator.from_env()
+            with self.assertRaises(AdminAuthError):
+                cloud_auth.authenticate("Bearer demo-admin-token")
+
+        with patch.dict(
+            os.environ,
+            {"K_SERVICE": "admin-console", "ADMIN_DEMO_TOKEN": "rotated-secret-tok-99"},
+            clear=True,
+        ):
+            rotated_auth = DemoAdminAuthenticator.from_env()
+            ctx = rotated_auth.authenticate("Bearer rotated-secret-tok-99")
+            self.assertEqual(ctx.actor_id, "admin-kate")
+            with self.assertRaises(AdminAuthError):
+                rotated_auth.authenticate("Bearer demo-admin-token")
 
 
 if __name__ == "__main__":

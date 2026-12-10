@@ -50,7 +50,7 @@
     <div><strong>Supplier Risk Copilot</strong><span class="tag">Admin Review Console · europe-central2</span></div>
     <div class="row" style="gap:10px">
       <span id="reviewer-badge" class="muted">Not signed in</span>
-      <input id="admin-token-input" type="text" value="demo-admin-token" style="width:210px;background:#0b1220;color:#f8fafc;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:12px" title="Demo tokens: demo-admin-token or demo-reviewer-nordic-token" />
+      <input id="admin-token-input" type="password" placeholder="Enter reviewer bearer token" autocomplete="off" style="width:210px;background:#0b1220;color:#f8fafc;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:12px" />
       <button class="btn-primary" onclick="signInAndLoad()">Sign In / Refresh</button>
     </div>
   </header>
@@ -89,7 +89,7 @@
   <script>
     let currentVendorId = null;
     let currentDetail = null;
-    let adminBearerToken = "demo-admin-token";
+    let adminBearerToken = "";
 
     function authHeaders(extra = {}) {
       return { Authorization: `Bearer ${adminBearerToken}`, ...extra };
@@ -100,7 +100,7 @@
       const meRes = await fetch("/api/v1/admin/me", { headers: authHeaders() });
       if (!meRes.ok) {
         document.getElementById("reviewer-badge").textContent = "Unauthorized (401)";
-        alert("Sign-in failed (401). Use demo-admin-token or demo-reviewer-nordic-token.");
+        alert("Sign-in failed (401). Please provide a valid reviewer bearer token.");
         return;
       }
       const me = await meRes.json();
@@ -318,7 +318,7 @@
       }
     }
 
-    signInAndLoad();
+    // Require explicit sign-in; do not auto-authenticate with a hardcoded token.
   </script>
 </body>
 </html>

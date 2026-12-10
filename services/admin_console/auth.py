@@ -62,7 +62,23 @@ class DemoAdminAuthenticator:
     }
 
     def __init__(self, tokens: dict[str, ReviewerContext] | None = None) -> None:
-        self._tokens = dict(tokens or self.DEFAULT_TOKENS)
+        self._tokens = dict(self.DEFAULT_TOKENS if tokens is None else tokens)
+
+    @classmethod
+    def from_env(cls) -> "DemoAdminAuthenticator":
+        tokens: dict[str, ReviewerContext] = {}
+        admin_tok = os.getenv("ADMIN_DEMO_TOKEN", "").strip()
+        reviewer_tok = os.getenv("REVIEWER_NORDIC_DEMO_TOKEN", "").strip()
+        if admin_tok:
+            tokens[admin_tok] = cls.DEFAULT_TOKENS["demo-admin-token"]
+        if reviewer_tok:
+            tokens[reviewer_tok] = cls.DEFAULT_TOKENS["demo-reviewer-nordic-token"]
+        # Fail closed on Cloud Run unless rotated env tokens are provided or static tokens are explicitly enabled.
+        is_cloud_run = bool(os.getenv("K_SERVICE"))
+        allow_static = os.getenv("ALLOW_STATIC_DEMO_TOKENS", "false").lower() == "true"
+        if not tokens and (not is_cloud_run or allow_static):
+            return cls(cls.DEFAULT_TOKENS)
+        return cls(tokens)
 
     def authenticate(
         self,
@@ -152,4 +168,4 @@ def build_admin_authenticator() -> AdminAuthenticator:
         return IapAdminAuthenticator(os.getenv("IAP_AUDIENCE", ""))
     if mode == "identity_platform":
         return IdentityPlatformAdminAuthenticator()
-    return DemoAdminAuthenticator()
+    return DemoAdminAuthenticator.from_env()

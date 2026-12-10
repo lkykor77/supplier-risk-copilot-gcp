@@ -303,7 +303,7 @@ resource "google_cloud_run_v2_service" "admin_console" {
 
   template {
     service_account = google_service_account.components["admin_console"].email
-    timeout         = "180s"
+    timeout         = "300s"
 
     scaling {
       min_instance_count = 0
@@ -368,7 +368,7 @@ resource "google_cloud_run_v2_service" "admin_agent" {
 
   template {
     service_account = google_service_account.components["admin_agent"].email
-    timeout         = "180s"
+    timeout         = "300s"
 
     scaling {
       min_instance_count = 0
@@ -510,7 +510,7 @@ resource "google_compute_backend_service" "admin_console_iap" {
   project     = var.project_id
   name        = "admin-console-iap-backend-${var.environment}"
   protocol    = "HTTPS"
-  timeout_sec = 180
+  timeout_sec = 300
 
   backend {
     group = google_compute_region_network_endpoint_group.admin_console_neg[0].id

@@ -194,7 +194,7 @@ def chat_about_vendor(
             headers=headers,
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=180) as resp:
+        with urllib.request.urlopen(req, timeout=280) as resp:
             agent_res = json.loads(resp.read().decode("utf-8"))
         return {
             "vendor_id": vendor_id,

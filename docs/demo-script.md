@@ -26,7 +26,7 @@
 2. Select `Annual Reassessment` and upload `nordiccloud_security_packet_2026.pdf`.
 3. **Narrate while the live `%` progress bar & ETA stream:**
    - **< 1s:** File validated, tenant-prefixed V4 Signed URL minted, malware scan hook returns `CLEAN`, PyMuPDF parses pages in Warsaw, selective SDP redacts secrets/personal emails while keeping `security@` & `dpo@`.
-   - **Per-control streaming (`CTL-01`..`CTL-07`):** *"Originally running all 7 controls synchronously hit a 300s Cloud Run `504`. Refactoring to 1 control per request with incremental Cloud SQL upserts eliminated timeouts completely and gives real `%` progress and measured ETA."*
+   - **Per-control streaming (`CTL-01`..`CTL-07`):** *"Originally the single synchronous 7-control request exceeded our configured 300s Cloud Run request timeout. Rather than raising it (Cloud Run supports up to 60 min), I split the work into idempotent per-control requests with incremental Cloud SQL upserts and real `%` + ETA progress (and use the Cloud Run Job for full batch re-assessments)."*
 4. *(Optional 15-second security flex)*: Sign out → sign in with `demo-balticpay-token` to show **zero** NordicCloud data leaks across tenants.
 
 ## Minute 2:15 – 4:00 | Live HITL Review, Verbatim Citations & Grounded Agent (Tab 2: Admin Console)

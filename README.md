@@ -59,7 +59,7 @@ Using the synthetic 3-page supplier packet [examples/nordiccloud_security_packet
 ![Invite-Only Vendor Sign-In on Google Cloud Run](docs/screenshots/gcp-vendor-signin.jpg)
 
 #### 2. Vendor Portal — Isolated Upload, File-Type Validation & Live Per-Control Progress
-*Why it matters:* Shows tenant-prefixed upload validation, file-type + basic PDF heuristic checks (`Scan: CLEAN`), and per-control streaming with real `%` progress and measured ETA (built after synchronous 7-control evaluation hit Cloud Run's 300s `504` timeout). Only human-approved follow-ups appear in the right-hand panel.
+*Why it matters:* Shows tenant-prefixed upload validation, file-type + basic PDF heuristic checks (`Scan: CLEAN`), and per-control streaming with real `%` progress and measured ETA (built after the single synchronous 7-control request exceeded our configured 300s Cloud Run request timeout — rather than raising it toward Cloud Run's 60-minute max, I split the work into idempotent per-control requests with incremental saves and progress, while full batch re-assessments use the Cloud Run Job). Only human-approved follow-ups appear in the right-hand panel.
 
 ![Live Vendor Portal on Google Cloud Run](docs/screenshots/gcp-vendor-portal.png)
 
@@ -114,7 +114,7 @@ The most instructive part of this build was debugging live failures on a fresh E
 | Area | Live Issue Hit & Fixed |
 | :--- | :--- |
 | **Model Deployment** | Late-2026 Free Trial credits excluded Vertex AI Gemini (`404`) and AI Studio required EU prepayment (`402`). Used our `ModelRouter` abstraction to deploy private IAM-authenticated **Google Gemma 3 4B** on Cloud Run (`europe-central2`, scale-to-zero) without rewriting assessment logic. |
-| **Memory & Latency Debugging** | Cloud Logging revealed an 82 MiB OOM (`8274 > 8192 MiB`) on Gemma 3 4B when `OLLAMA_NUM_PARALLEL=2` doubled KV cache; raised to `12Gi` + `OLLAMA_NUM_PARALLEL=1` + `503` retries. Refactored synchronous 7-control evaluation (which hit Cloud Run's 300s `504` timeout) into `< 1s` confirm + per-control streaming with incremental Cloud SQL upserts. |
+| **Memory & Latency Debugging** | Cloud Logging revealed an 82 MiB OOM (`8274 > 8192 MiB`) on Gemma 3 4B when `OLLAMA_NUM_PARALLEL=2` doubled KV cache; raised to `12Gi` + `OLLAMA_NUM_PARALLEL=1` + `503` retries. When the synchronous 7-control request exceeded our configured 300s Cloud Run request timeout, rather than raising the timeout (Cloud Run supports up to 60 min), I split the work into `< 1s` confirm + idempotent per-control requests with incremental Cloud SQL upserts and progress (using Cloud Run Jobs for full batch re-assessments). |
 | **Build & IaC Hygiene** | Replaced flaky Cloud Shell local `docker push` (`connection refused`) with managed `europe-central2` **Cloud Build** ([cloudbuild.yaml](cloudbuild.yaml)), granted missing default Cloud Build SA IAM (`storage.objectViewer`, `artifactregistry.writer`, `logging.logWriter`), added [.gcloudignore](.gcloudignore) (cutting upload archive from `120 MiB` to `< 200 KB`), and pinned Cloud SQL `edition = "ENTERPRISE"` after Terraform Google provider v6 defaulted to `ENTERPRISE_PLUS`. |
 
 ### Enterprise Data Cloud Scale-Up Path (200 → 10,000+ Vendors)

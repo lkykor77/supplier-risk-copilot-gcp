@@ -23,7 +23,7 @@ Before sharing data or granting access to a new supplier, security and procureme
 
 To stay within Free Trial constraints and make interactive live demos fast to inspect, the repository clearly separates what runs live in `dev` today from the asynchronous production target:
 
-- **Live `dev` demo path (deployed on Cloud Run in `europe-central2` today):** `vendor-portal` validates uploads, runs the malware hook, parses PDFs with PyMuPDF, applies selective sensitive-data redaction, and streams **1 control per HTTP request** (`CTL-01`..`CTL-07`) to our private `open-llm` Cloud Run service (**Google Gemma 3 4B**, `12Gi`, `4 vCPU`, IAM OIDC-only auth), saving each finding incrementally to **Cloud SQL (`pgvector` + RLS)**. `admin-console` reads from Cloud SQL, handles human approval/finalization, and invokes the private IAM-authenticated **`admin-agent`** service with an OIDC ID token and verified reviewer identity (`admin-agent` runs the 5 RBAC-checked tools against Cloud SQL via the `SELECT`-only `adk_readonly_role`).
+- **Live `dev` demo path (deployed on Cloud Run in `europe-central2` today):** `vendor-portal` validates uploads, runs the malware hook, parses PDFs with PyMuPDF, applies selective sensitive-data redaction, and streams **1 control per HTTP request** (`CTL-01`..`CTL-07`) to our private `open-llm` Cloud Run service (**Google Gemma 3 4B**, `12Gi`, `4 vCPU`, IAM OIDC-only auth), saving each finding incrementally to **Cloud SQL (`pgvector` + RLS)**. `admin-console` enforces server-side reviewer authentication (`ADMIN_AUTH_MODE=demo` Bearer token verification + scoped RBAC in `dev`, with `identity_platform` and `enable_iap_lb = true` IAP modes wired in Terraform for `prod`), derives `reviewer_id` strictly from the verified token for the immutable audit log, and invokes the private IAM-authenticated **`admin-agent`** service with an OIDC ID token and verified reviewer identity (`admin-agent` runs the 5 RBAC-checked tools against Cloud SQL via the `SELECT`-only `adk_readonly_role`).
 - **Target production design ([ADR-0004](adr/0004-event-driven-ingestion-and-hybrid-ocr.md), [ADR-0005](adr/0005-adk-agent-on-cloud-run.md)):** Decoupled event-driven ingestion (`GCS OBJECT_FINALIZE → Eventarc/Pub/Sub (+ DLQ) → Cloud Workflows → Cloud Run Jobs` for `ingestion-worker` and `assessment-worker`, with Document AI `eu` for scanned pages) and native Google ADK `LlmAgent` + `Runner` on Vertex AI Gemini EU (paid billing tier).
 
 ```mermaid
@@ -142,7 +142,7 @@ For a 200-vendor MVP, Cloud Run + Cloud SQL (`pgvector`) keeps idle costs minima
 ## Quick Local Verification (No GCP Account Needed)
 
 ```bash
-# 1. Run all 23 cloud-service, security, citation, RBAC, kill-switch & eval unit tests
+# 1. Run all 29 cloud-service, security, auth, citation, RBAC, kill-switch & eval unit tests
 python -m unittest discover -s tests -v
 
 # 2. Run the offline CI regression gate (50 retrieval pairs + grounding + 20 agent scenarios)

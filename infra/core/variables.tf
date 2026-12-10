@@ -74,3 +74,20 @@ variable "db_password" {
   sensitive   = true
   default     = ""
 }
+
+variable "enable_iap_lb" {
+  description = "Provision Serverless NEG + Backend Service with Identity-Aware Proxy (IAP) for admin-console (set false on Free Trial dev)."
+  type        = bool
+  default     = false
+}
+
+variable "iap_oauth_client_id" {
+  type    = string
+  default = ""
+}
+
+variable "iap_oauth_client_secret" {
+  type      = string
+  sensitive = true
+  default   = ""
+}

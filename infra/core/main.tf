@@ -347,6 +347,10 @@ resource "google_cloud_run_v2_service" "admin_console" {
         name  = "ADMIN_AGENT_URL"
         value = google_cloud_run_v2_service.admin_agent.uri
       }
+      env {
+        name  = "ADMIN_AUTH_MODE"
+        value = var.enable_iap_lb ? "iap" : (var.environment == "prod" ? "identity_platform" : "demo")
+      }
       volume_mounts {
         name       = "cloudsql"
         mount_path = "/cloudsql"
@@ -484,4 +488,37 @@ resource "google_monitoring_alert_policy" "dlq_non_empty" {
 
   notification_channels = var.alert_notification_channels
   depends_on            = [google_project_service.enabled]
+}
+
+# ---------------------------------------------------------------------------
+# 8. Optional Enterprise IAP Backend for Admin Console (ADR-0001: enable_iap_lb)
+# ---------------------------------------------------------------------------
+resource "google_compute_region_network_endpoint_group" "admin_console_neg" {
+  count                 = var.enable_iap_lb ? 1 : 0
+  project               = var.project_id
+  name                  = "admin-console-neg-${var.environment}"
+  network_endpoint_type = "SERVERLESS"
+  region                = var.region
+
+  cloud_run {
+    service = google_cloud_run_v2_service.admin_console.name
+  }
+}
+
+resource "google_compute_backend_service" "admin_console_iap" {
+  count       = var.enable_iap_lb ? 1 : 0
+  project     = var.project_id
+  name        = "admin-console-iap-backend-${var.environment}"
+  protocol    = "HTTPS"
+  timeout_sec = 180
+
+  backend {
+    group = google_compute_region_network_endpoint_group.admin_console_neg[0].id
+  }
+
+  iap {
+    enabled              = true
+    oauth2_client_id     = var.iap_oauth_client_id
+    oauth2_client_secret = var.iap_oauth_client_secret
+  }
 }

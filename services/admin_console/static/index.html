@@ -47,8 +47,12 @@
 </head>
 <body>
   <header class="topbar">
-    <div><strong>Supplier Risk Copilot</strong><span class="tag">Admin Review Console · EU (Warsaw + Vertex AI)</span></div>
-    <button class="btn-primary" onclick="loadVendors()">Refresh</button>
+    <div><strong>Supplier Risk Copilot</strong><span class="tag">Admin Review Console · europe-central2</span></div>
+    <div class="row" style="gap:10px">
+      <span id="reviewer-badge" class="muted">Not signed in</span>
+      <input id="admin-token-input" type="text" value="demo-admin-token" style="width:210px;background:#0b1220;color:#f8fafc;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:12px" title="Demo tokens: demo-admin-token or demo-reviewer-nordic-token" />
+      <button class="btn-primary" onclick="signInAndLoad()">Sign In / Refresh</button>
+    </div>
   </header>
 
   <main class="layout">
@@ -85,6 +89,25 @@
   <script>
     let currentVendorId = null;
     let currentDetail = null;
+    let adminBearerToken = "demo-admin-token";
+
+    function authHeaders(extra = {}) {
+      return { Authorization: `Bearer ${adminBearerToken}`, ...extra };
+    }
+
+    async function signInAndLoad() {
+      adminBearerToken = document.getElementById("admin-token-input").value.trim();
+      const meRes = await fetch("/api/v1/admin/me", { headers: authHeaders() });
+      if (!meRes.ok) {
+        document.getElementById("reviewer-badge").textContent = "Unauthorized (401)";
+        alert("Sign-in failed (401). Use demo-admin-token or demo-reviewer-nordic-token.");
+        return;
+      }
+      const me = await meRes.json();
+      document.getElementById("reviewer-badge").textContent = `Signed in: ${me.actor_id} (${me.role})`;
+      currentVendorId = null;
+      await loadVendors();
+    }
 
     function vBadge(v) {
       if (v === "met" || v === "APPROVED" || v === "FINALIZED") return "b-ok";
@@ -93,7 +116,8 @@
     }
 
     async function loadVendors() {
-      const res = await fetch("/api/v1/admin/vendors");
+      const res = await fetch("/api/v1/admin/vendors", { headers: authHeaders() });
+      if (!res.ok) return;
       const data = await res.json();
       const box = document.getElementById("vendor-list");
       box.innerHTML = data.vendors.map(v => {
@@ -108,7 +132,8 @@
 
     async function selectVendor(id) {
       currentVendorId = id;
-      const res = await fetch(`/api/v1/admin/vendors/${id}`);
+      const res = await fetch(`/api/v1/admin/vendors/${id}`, { headers: authHeaders() });
+      if (!res.ok) return alert((await res.json()).detail);
       currentDetail = await res.json();
       renderDetail();
       document.querySelectorAll(".vendor-btn").forEach(b => b.classList.remove("active"));
@@ -186,8 +211,8 @@
     async function reviewFinding(assessmentId, findingId, action) {
       const note = action === "reject" ? (prompt("Reason for rejection:") || "Needs manual check") : "Verified in Admin Console";
       const res = await fetch(`/api/v1/admin/vendors/${currentVendorId}/assessments/${assessmentId}/findings/${findingId}/review`, {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ action, reviewer_id: "reviewer-admin", note })
+        method: "POST", headers: authHeaders({"Content-Type": "application/json"}),
+        body: JSON.stringify({ action, note })
       });
       if (!res.ok) return alert((await res.json()).detail);
       currentDetail = await res.json();
@@ -201,8 +226,8 @@
       const note = prompt("Mandatory reviewer note explaining override:");
       if (!note) return;
       const res = await fetch(`/api/v1/admin/vendors/${currentVendorId}/assessments/${assessmentId}/findings/${findingId}/review`, {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ action: "edit", reviewer_id: "reviewer-admin", new_verdict: newVerdict.trim(), note })
+        method: "POST", headers: authHeaders({"Content-Type": "application/json"}),
+        body: JSON.stringify({ action: "edit", new_verdict: newVerdict.trim(), note })
       });
       if (!res.ok) return alert((await res.json()).detail);
       currentDetail = await res.json();
@@ -212,8 +237,8 @@
 
     async function finalizeAssessment(assessmentId) {
       const res = await fetch(`/api/v1/admin/vendors/${currentVendorId}/assessments/${assessmentId}/finalize`, {
-        method: "POST", headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ reviewer_id: "reviewer-admin", note: "Finalized in Admin Console" })
+        method: "POST", headers: authHeaders({"Content-Type": "application/json"}),
+        body: JSON.stringify({ note: "Finalized in Admin Console" })
       });
       if (!res.ok) return alert((await res.json()).detail);
       currentDetail = await res.json();
@@ -272,7 +297,7 @@
 
       try {
         const res = await fetch(`/api/v1/admin/vendors/${currentVendorId}/chat`, {
-          method: "POST", headers: {"Content-Type": "application/json"},
+          method: "POST", headers: authHeaders({"Content-Type": "application/json"}),
           body: JSON.stringify({ message: msg })
         });
         const data = await res.json();
@@ -293,7 +318,7 @@
       }
     }
 
-    loadVendors();
+    signInAndLoad();
   </script>
 </body>
 </html>

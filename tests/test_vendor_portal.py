@@ -181,6 +181,14 @@ class VendorPortalSecurityTests(unittest.TestCase):
         self.assertEqual(res_js["scan"]["verdict"], "QUARANTINED")
         self.assertEqual(res_js["document"]["ingest_status"], "FAILED")
 
+        # 4. Harmless /OpenAction (e.g. initial page zoom) is flagged for review, NOT quarantined
+        oa_req = self.svc.request_upload_url(self.ctx_a, sub_a["id"], UploadRequest("nav.pdf", "application/pdf", 128))
+        res_oa = self.svc.confirm_upload_and_scan(
+            self.ctx_a, sub_a["id"], oa_req["document"]["id"], b"%PDF-1.7\n/OpenAction [3 0 R /Fit]"
+        )
+        self.assertEqual(res_oa["scan"]["verdict"], "CLEAN")
+        self.assertIn("flagged", res_oa["scan"]["detail"].lower())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -152,7 +152,7 @@ el("upload-form").addEventListener("submit", async (e) => {
     });
 
     feedback.textContent = `Signed URL minted (${signed.document.gcs_uri}).`;
-    setProgress(15, "Step 3/4: Scanning malware & parsing PDF in Warsaw...", "Fast scan (< 2s)");
+    setProgress(15, "Step 3/4: Running file-type validation, PDF heuristics & parsing...", "Fast check (< 2s)");
 
     const formData = new FormData();
     formData.append("file", file);

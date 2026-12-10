@@ -21,7 +21,7 @@
 ### Additional STRIDE Coverage (Supply Chain & Availability)
 - **Spoofing / Credential Theft:** Invite-only Identity Platform (self-signup disabled), MFA for internal reviewers/admins (IAP in enterprise prod), short-lived 15-min V4 Signed URLs.
 - **Denial of Service / Wallet Exhaustion (`LLM10: Unbounded Consumption`):** 25 MB/file upload cap, Cloud Run `max_instances` caps, Pub/Sub DLQ for poison-pill PDFs, Cloud Workflows retry ceilings, and GCP Billing Budget alerts (\$25 / \$50 / \$100).
-- **Malicious Uploads:** Extension/MIME matching, path-traversal stripping, magic-byte & EICAR/active-PDF-script quarantine hook ([malware.py](../services/vendor_portal/malware.py)), upgradeable to Cloud Run ClamAV in v2.
+- **Malicious Uploads:** Extension/MIME matching, path-traversal stripping, and **file-type validation + basic PDF heuristics** ([malware.py](../services/vendor_portal/malware.py) — magic bytes, EICAR quarantine-path test, `/JavaScript`/`/JS`/`/Launch` block, `/OpenAction` flagged for review rather than rejected). **Production plan (not yet deployed in Free Trial `dev`):** run untrusted PDF parsing strictly inside the isolated `ingestion-worker` service and scan every uploaded blob with a real AV engine (e.g., **ClamAV on Cloud Run** via `ClamAVCloudRunScanner`) before indexing.
 
 ---
 

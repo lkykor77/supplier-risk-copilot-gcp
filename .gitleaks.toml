@@ -1,0 +1,13 @@
+title = "Supplier Risk AI Copilot gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Synthetic fake API key fixture used exclusively to unit-test the SDP secret redactor"
+paths = [
+  '''tests/test_ingestion_pipeline\.py$'''
+]
+regexes = [
+  '''sk-1234567890abcdefghijklmnop'''
+]

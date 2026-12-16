@@ -7,7 +7,7 @@
 ## Pre-Demo Prep (5 Minutes Before Interview)
 1. Wake Cloud SQL if paused:
    ```bash
-   gcloud sql instances patch supplier-risk-pg-dev --activation-policy=ALWAYS --project=project-641717ee-ff6a-4487-8da
+   gcloud sql instances patch supplier-risk-pg-dev --activation-policy=ALWAYS --project=<YOUR_GCP_PROJECT_ID>
    ```
 2. Open 3 browser tabs:
    - **Tab 1:** Live **Vendor Portal** (`vendor_portal_url`)
@@ -22,12 +22,12 @@
 - **Highlight one real war story:** *"When late-2026 Free Trial policy excluded Vertex AI Gemini, our `ModelRouter` let me pivot cleanly to a private, IAM-authenticated **Google Gemma 3 4B** Cloud Run service in Warsaw — 100% EU-sovereign, scale-to-zero \$0 idle, zero code rewrite in the assessment engine."*
 
 ## Minute 0:45 – 2:15 | Live Supplier Upload & Per-Control Streaming (Tab 1: Vendor Portal)
-1. Sign in with `demo-nordiccloud-token`.
+1. Sign in with your rotated tenant-scoped Vendor A token (via `gcloud run services proxy` or local offline run).
 2. Select `Annual Reassessment` and upload `nordiccloud_security_packet_2026.pdf`.
 3. **Narrate while the live `%` progress bar & ETA stream:**
-   - **< 1s:** File validated, tenant-prefixed V4 Signed URL minted, malware scan hook returns `CLEAN`, PyMuPDF parses pages in Warsaw, selective SDP redacts secrets/personal emails while keeping `security@` & `dpo@`.
+   - **< 1s:** File-type validation + basic PDF heuristics return `CLEAN`, tenant-prefixed V4 Signed URL minted, PyMuPDF parses pages in `europe-central2`, selective SDP redacts secrets/personal emails while keeping `security@` & `dpo@`.
    - **Per-control streaming (`CTL-01`..`CTL-07`):** *"Originally the single synchronous 7-control request exceeded our configured 300s Cloud Run request timeout. Rather than raising it (Cloud Run supports up to 60 min), I split the work into idempotent per-control requests with incremental Cloud SQL upserts and real `%` + ETA progress (and use the Cloud Run Job for full batch re-assessments)."*
-4. *(Optional 15-second security flex)*: Sign out → sign in with `demo-balticpay-token` to show **zero** NordicCloud data leaks across tenants.
+4. *(Optional 15-second security flex)*: Sign out → sign in with your rotated Vendor B token to show **zero** NordicCloud data leaks across tenants.
 
 ## Minute 2:15 – 4:00 | Live HITL Review, Verbatim Citations & Grounded Agent (Tab 2: Admin Console)
 1. Click **NordicCloud Sp. z o.o.** → show live **Gemma 3 4B** verdicts, separated **`Confirmed Gaps` vs. `Uncertainty`** deterministic risk scores, and exact verbatim `[nordiccloud_security_packet_2026.pdf, p. X]` citations.
@@ -35,15 +35,15 @@
 3. Ask the **ADK Admin Agent** in the right-hand chat pane:
    > *"Summarize NordicCloud's GDPR compliance with exact page citations and draft a follow-up email for any gaps."*
    - Highlight: *"The agent connects with a `SELECT`-only DB role and can only return drafts — never send or mutate verdicts autonomously."*
-4. Click **Finalize & Release Follow-Ups** → flip back to Tab 1 (`demo-nordiccloud-token`) and refresh to show the newly approved follow-ups appearing **only after human approval**.
+4. Click **Finalize & Release Follow-Ups** → flip back to Tab 1 (Vendor A session) and refresh to show the newly approved follow-ups appearing **only after human approval**.
 
 ## Minute 4:00 – 5:00 | CI Regression Gate & Quantitative Proof (Tab 3: GitHub Actions / Terminal)
-- Show the green **GitHub Actions** CI run (23 unit tests + 50-pair retrieval / 20-case agent eval gate + `terraform fmt`).
-- Close with measured Before → After figures: **`Recall@3: 0.12 → 0.94`**, **`161 → 0` cross-tenant leaks**, **`100%` verbatim citation groundedness**, and **`~\$0.04/assessment`** modeled unit economics.
+- Show the green **GitHub Actions** CI run (30 unit tests + offline deterministic pipeline gate + `terraform fmt`).
+- Close with honest figures: fair chunking comparison **`Recall@3: 0.24 → 0.94`**, **`0` cross-tenant leaks**, **`--live` 21-case real-model eval harness**, and **`~\$0.04/assessment`** modeled production unit economics.
 
 ---
 
 ## Post-Demo Cleanup (Pause Cloud SQL to \$0/hr)
 ```bash
-gcloud sql instances patch supplier-risk-pg-dev --activation-policy=NEVER --project=project-641717ee-ff6a-4487-8da
+gcloud sql instances patch supplier-risk-pg-dev --activation-policy=NEVER --project=<YOUR_GCP_PROJECT_ID>
 ```
